@@ -14,6 +14,10 @@ st.set_page_config(page_title="주말 영화 예매 실패 방지 예측기", pa
 
 API_KEY = "560a557926752cca1b3021ec378174b4"
 
+MANUAL_OPEN_DATES = {
+    "그로테스크": "20261126",
+}
+
 REGION_CODES = {
     "전남광주통합특별시 (광주+전남)": ["0105050", "0105130"],
     "광주광역시": ["0105050"],
@@ -523,29 +527,31 @@ else:
 
     movie_df = df[df["movie_name"] == selected_movie].sort_values(by="date", ascending=False)
 
-    auto_week = 1
-    auto_week_msg = None
-
+    open_dt_str = ""
     if not movie_df.empty:
         latest_row = movie_df.iloc[0]
         feat_screen = latest_row["screen_count"]
         feat_show = latest_row["show_count"]
         data_source_note = "KOBIS 최근 박스오피스 이력 기반"
-
         open_dt_str = str(latest_row.get("open_dt", "")).strip()
-        if len(open_dt_str) == 8 and open_dt_str.isdigit():
-            open_date_obj = datetime.strptime(open_dt_str, "%Y%m%d").date()
-            diff_days = (target_date - open_date_obj).days
-            if diff_days < 0:
-                auto_week = 1
-                auto_week_msg = f"개봉일({open_date_obj}) 이전 날짜입니다."
-            else:
-                auto_week = min(8, (diff_days // 7) + 1)
-                auto_week_msg = f"개봉일({open_date_obj}) 기준 관람일 {diff_days + 1}일차 → {auto_week}주차 자동 반영"
     else:
         feat_screen = int(round(df["screen_count"].median()))
         feat_show = int(round(df["show_count"].median()))
         data_source_note = "직접 입력 영화 (권역 중앙값 기준 추정)"
+        open_dt_str = MANUAL_OPEN_DATES.get(selected_movie, "").strip()
+
+    auto_week = 1
+    auto_week_msg = None
+
+    if len(open_dt_str) == 8 and open_dt_str.isdigit():
+        open_date_obj = datetime.strptime(open_dt_str, "%Y%m%d").date()
+        diff_days = (target_date - open_date_obj).days
+        if diff_days < 0:
+            auto_week = 1
+            auto_week_msg = f"개봉일({open_date_obj}) 이전 날짜입니다."
+        else:
+            auto_week = min(8, (diff_days // 7) + 1)
+            auto_week_msg = f"개봉일({open_date_obj}) 기준 관람일 {diff_days + 1}일차 → {auto_week}주차 자동 반영"
 
     if auto_week_msg:
         st.caption(f"📅 {auto_week_msg}")
