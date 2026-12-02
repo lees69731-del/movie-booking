@@ -323,6 +323,7 @@ def fetch_kobis_data(api_key, area_codes, days=21):
                         day_items.append({
                             "date": date_str,
                             "movie_name": item.get("movieNm"),
+                            "open_dt": item.get("openDt", ""),
                             "screen_count": int(item.get("scrnCnt", 0)),
                             "show_count": int(item.get("showCnt", 0)),
                             "is_saturday": is_sat,
@@ -352,6 +353,7 @@ def fetch_kobis_data(api_key, area_codes, days=21):
                             day_items.append({
                                 "date": date_str,
                                 "movie_name": item.get("movieNm"),
+                                "open_dt": item.get("openDt", ""),
                                 "screen_count": int(item.get("scrnCnt", 0)),
                                 "show_count": int(item.get("showCnt", 0)),
                                 "is_saturday": is_sat,
@@ -368,6 +370,7 @@ def fetch_kobis_data(api_key, area_codes, days=21):
         return df_raw, last_error
 
     return df_raw.groupby(["date", "movie_name", "is_saturday", "is_sunday"], as_index=False).agg({
+        "open_dt": "first",
         "screen_count": "sum",
         "show_count": "sum",
         "audience_count": "sum"
@@ -557,9 +560,25 @@ else:
         feat_show = latest_row["show_count"]
         data_source_note = "KOBIS 최근 박스오피스 이력 기반"
     else:
+        latest_row = None
         feat_screen = int(round(df["screen_count"].median()))
         feat_show = int(round(df["show_count"].median()))
         data_source_note = "직접 입력 영화 (권역 중앙값 기준 추정)"
+
+    auto_week_msg = None
+    if latest_row is not None:
+        open_dt_str = str(latest_row.get("open_dt", "")).strip()
+        if len(open_dt_str) == 8 and open_dt_str.isdigit():
+            open_date_obj = datetime.strptime(open_dt_str, "%Y%m%d").date()
+            diff_days = (target_date - open_date_obj).days
+            if diff_days < 0:
+                auto_week_msg = f"개봉일({open_date_obj}) 이전 날짜입니다."
+            else:
+                calc_week = min(8, (diff_days // 7) + 1)
+                auto_week_msg = f"개봉일({open_date_obj}) 기준 관람일 {diff_days + 1}일차 → 약 {calc_week}주차 구간"
+
+    if auto_week_msg:
+        st.caption(f"📅 {auto_week_msg} (실제 특전 주차·시작일은 영화·극장별 공지 기준)")
 
     weekday = target_date.weekday()
     is_weekend_day = weekday in [5, 6]
@@ -640,4 +659,4 @@ else:
         st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
         st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 날짜 연동 특전 가중치 보정")
         if not movie_df.empty:
-            st.dataframe(movie_df[["date", "movie_name", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
+            st.dataframe(movie_df[["date", "movie_name", "open_dt", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
