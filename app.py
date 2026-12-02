@@ -501,22 +501,35 @@ with st.sidebar:
     default_sat = today + timedelta(days=days_ahead)
     target_date = st.date_input("3. 관람 희망 날짜", value=default_sat)
 
+    is_weekend_selected = target_date.weekday() in [5, 6]
+
     st.divider()
     st.subheader("🎁 특전(굿즈) 옵션")
-    goods_schedule = st.radio(
-        "특전 지급 시기 선택",
-        [
+
+    if is_weekend_selected:
+        schedule_options = [
             "없음 (일반 관람)",
             "주말 특전 (토·일 한정)",
+            "주중 + 주말 상시 특전"
+        ]
+    else:
+        schedule_options = [
+            "없음 (일반 관람)",
             "주중 특전 (월~금 한정)",
             "주중 + 주말 상시 특전"
-        ],
+        ]
+
+    goods_schedule = st.radio(
+        "특전 지급 시기 선택",
+        schedule_options,
         index=1
     )
     has_goods = goods_schedule != "없음 (일반 관람)"
+
+    week_options = [f"{w}주차 특전" for w in range(1, 9)]
     goods_type = st.selectbox(
-        "특전 종류 (선택)",
-        ["오리지널 티켓 / 필름마크 (인기 높음)", "A3 포스터 / 엽서 세트", "기타 일반 굿즈"],
+        "주차별 특전 선택",
+        week_options,
         disabled=not has_goods
     )
 
@@ -574,31 +587,16 @@ else:
 
     goods_bonus = 0
     goods_matched = False
-    mismatch_msg = None
 
     if has_goods:
-        if "오리지널 티켓" in goods_type:
-            raw_bonus = 20
-        elif "포스터" in goods_type:
-            raw_bonus = 15
-        else:
-            raw_bonus = 10
-
-        if goods_schedule == "주말 특전 (토·일 한정)":
-            if is_weekend_day:
-                goods_matched = True
-                goods_bonus = raw_bonus
-            else:
-                mismatch_msg = "ℹ️ 선택하신 날짜는 **주중(평일)**이므로, **주말 특전**은 지급되지 않을 가능성이 높습니다."
-        elif goods_schedule == "주중 특전 (월~금 한정)":
-            if not is_weekend_day:
-                goods_matched = True
-                goods_bonus = raw_bonus
-            else:
-                mismatch_msg = "ℹ️ 선택하신 날짜는 **주말(토·일)**이므로, **주중 특전**은 이미 종료되었거나 지급 대상이 아닐 수 있습니다."
-        else:
-            goods_matched = True
-            goods_bonus = raw_bonus
+        week_num = 1
+        for w in range(1, 9):
+            if goods_type.startswith(f"{w}주차"):
+                week_num = w
+                break
+        raw_bonus = max(4, 24 - week_num * 2)
+        goods_matched = True
+        goods_bonus = raw_bonus
 
     congestion_score = min(100, max(5, base_score + goods_bonus))
 
@@ -610,18 +608,16 @@ else:
     col3.metric(
         "선택 극장 매진 위험도",
         f"{congestion_score}%",
-        delta=f"{goods_schedule.split(' ')[0]} 가중 +{goods_bonus}%" if goods_matched else "특전 미적용",
+        delta=f"{goods_type} +{goods_bonus}%" if goods_matched else "특전 미적용",
         delta_color="inverse" if goods_matched else "off"
     )
 
     st.subheader(f"📍 [{selected_theater}] 예매 분석 및 실패 방지 가이드")
     st.progress(congestion_score / 100)
 
-    if mismatch_msg:
-        st.warning(mismatch_msg)
-    elif goods_matched:
+    if goods_matched:
         st.info(
-            f"🎁 **[{goods_schedule}] 적용 ({goods_type}):** "
+            f"🎁 **[{goods_schedule} · {goods_type}] 적용:** "
             f"특전 수령 목적 관객이 집중되어 일반 회차보다 매진 위험도가 **+{goods_bonus}%** 상승합니다."
         )
 
@@ -630,7 +626,7 @@ else:
         st.info(
             "💡 **예매 실패 방지 대안 추천**\n"
             "- **시간대 전략:** 특전 수령이 목적이라면 해당 요일 **조조(1회차)** 예매를 추천합니다.\n"
-            "- **요일 분산:** 특전이 필요 없다면 **주중 특전/주말 특전 시작일을 피한 일반 회차**로 이동하면 훨씬 여유롭습니다.\n"
+            "- **요일 분산:** 특전이 필요 없다면 **특전 지급 기간을 피한 일반 회차**로 이동하면 훨씬 여유롭습니다.\n"
             "- **극장 분산:** 중심 상권 대형관 대신 권역 내 다른 등록 극장의 회차를 확인해 보세요."
         )
     elif congestion_score >= 45:
@@ -643,6 +639,6 @@ else:
         st.write(f"- **예측 기준:** `{data_source_note}`")
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
         st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
-        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 주말·주중 특전 수요 가중치 보정")
+        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 날짜 연동 특전 가중치 보정")
         if not movie_df.empty:
             st.dataframe(movie_df[["date", "movie_name", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
