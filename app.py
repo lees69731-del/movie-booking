@@ -48,7 +48,7 @@ ALL_REGIONAL_THEATERS = {
         ],
         "메가박스": [
             "메가박스 전대(광주)", "메가박스 광주상무", "메가박스 광주하남",
-            "메가박스 첨단", "메가박스 송파·광주권역(광주터미널)"
+            "메가박스 첨단", "메가박스 광주터미널"
         ],
         "롯데시네마": [
             "롯데시네마 광주(백화점)", "롯데시네마 수완", "롯데시네마 충장로",
@@ -68,7 +68,7 @@ ALL_REGIONAL_THEATERS = {
             "메가박스 남악", "메가박스 여수웅천"
         ],
         "롯데시네마": [
-            "롯데시네마 여수웅천", "롯데시네마 순천", "롯데시네마 남악", "롯데시네마 광주·전남(무안)"
+            "롯데시네마 여수웅천", "롯데시네마 순천", "롯데시네마 남악", "롯데시네마 무안"
         ],
         "기타 상영관": [
             "순천시네마", "여수작은영화관", "해남시네마", "고흥작은영화관"
@@ -208,13 +208,25 @@ ALL_REGIONAL_THEATERS = {
     },
     "충청남도": {
         "CGV": ["CGV 천안터미널", "CGV 천안펜타포트", "CGV 아산", "CGV 서산", "CGV 당진", "CGV 홍성"],
-        "메가박스": ["메가박스 천안", "메가박스 당진", "메가박스 공주", "메가박스 세종·내포"],
+        "메가박스": ["메가박스 천안", "메가박스 당진", "메가박스 공주", "메가박스 내포"],
         "롯데시네마": ["롯데시네마 천안아산역", "롯데시네마 서산", "롯데시네마 당진", "롯데시네마 아산터미널"]
     },
     "전북특별자치도": {
-        "CGV": ["CGV 전주효자", "CGV 전주고사", "CGV 군산", "CGV 익산", "CGV 정읍", "CGV 남원"],
-        "메가박스": ["메가박스 전주객사", "메가박스 전주혁신", "메가박스 군산", "메가박스 익산"],
-        "롯데시네마": ["롯데시네마 전주(백화점)", "롯데시네마 전주평화", "롯데시네마 군산몰", "롯데시네마 익산모현"]
+        "CGV": [
+            "CGV 전주효자", "CGV 전주고사", "CGV 전주에코시티", "CGV 전주송천",
+            "CGV 군산", "CGV 익산", "CGV 정읍", "CGV 남원"
+        ],
+        "메가박스": [
+            "메가박스 전주(객사)", "메가박스 전주객사", "메가박스 전주혁신",
+            "메가박스 전주송천", "메가박스 군산", "메가박스 익산"
+        ],
+        "롯데시네마": [
+            "롯데시네마 전주(백화점)", "롯데시네마 전주평화", "롯데시네마 전주송천",
+            "롯데시네마 군산몰", "롯데시네마 익산모현"
+        ],
+        "기타 상영관": [
+            "전주디지털독립영화관", "군산작은영화관"
+        ]
     },
     "경상북도": {
         "CGV": ["CGV 포항", "CGV 구미", "CGV 경산", "CGV 안동", "CGV 김천", "CGV 상주"],
@@ -473,7 +485,7 @@ with st.sidebar:
     selected_theater = st.selectbox("2. 방문 예정 영화관 선택", theater_names)
 
     with st.expander("➕ 목록에 없는 영화관 직접 추가"):
-        custom_name = st.text_input("영화관 이름 입력 (예: CGV 전대)")
+        custom_name = st.text_input("영화관 이름 입력")
         if st.button("목록에 추가") and custom_name.strip():
             clean_name = custom_name.strip()
             st.session_state.custom_theaters.append({
@@ -521,17 +533,30 @@ else:
     recent_movies = df.sort_values(by=["date", "audience_count"], ascending=[False, False])["movie_name"].unique()
     selected_movie = st.selectbox("4. 관람할 영화를 선택하세요", recent_movies)
 
+    manual_movie = st.text_input("목록에 없는 영화 제목 직접 입력 (선택)")
+    if manual_movie.strip():
+        selected_movie = manual_movie.strip()
+
+    movie_df = df[df["movie_name"] == selected_movie].sort_values(by="date", ascending=False)
+
+    if not movie_df.empty:
+        latest_row = movie_df.iloc[0]
+        feat_screen = latest_row["screen_count"]
+        feat_show = latest_row["show_count"]
+        data_source_note = "KOBIS 최근 박스오피스 이력 기반"
+    else:
+        feat_screen = int(round(df["screen_count"].median()))
+        feat_show = int(round(df["show_count"].median()))
+        data_source_note = "직접 입력 영화 (권역 중앙값 기준 추정)"
+
     weekday = target_date.weekday()
     is_weekend_day = weekday in [5, 6]
     is_sat = 1 if weekday == 5 else 0
     is_sun = 1 if weekday == 6 else 0
 
-    movie_df = df[df["movie_name"] == selected_movie].sort_values(by="date", ascending=False)
-    latest_row = movie_df.iloc[0]
-
     input_df = pd.DataFrame([{
-        "screen_count": latest_row["screen_count"],
-        "show_count": latest_row["show_count"],
+        "screen_count": feat_screen,
+        "show_count": feat_show,
         "is_saturday": is_sat,
         "is_sunday": is_sun
     }])
@@ -542,7 +567,7 @@ else:
     theater_weight = float(theater_row["capacity_weight"])
     num_theaters = max(1, len(df_theaters))
 
-    show_cnt = max(1, latest_row["show_count"])
+    show_cnt = max(1, feat_show)
     estimated_theater_audience = int(round((pred_region_audience / num_theaters) * theater_weight))
     per_show_load = (pred_region_audience / show_cnt) * theater_weight
     base_score = int((per_show_load / 140) * 100)
@@ -615,7 +640,9 @@ else:
         st.success(f"✨ **[여유로움]** '{selected_theater}'에서는 비교적 여유롭게 좌석과 특전을 확보할 수 있습니다.")
 
     with st.expander("📊 모델 성능 평가, 공식 극장 목록 및 학습 데이터 요약"):
+        st.write(f"- **예측 기준:** `{data_source_note}`")
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
         st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
         st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 주말·주중 특전 수요 가중치 보정")
-        st.dataframe(movie_df[["date", "movie_name", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
+        if not movie_df.empty:
+            st.dataframe(movie_df[["date", "movie_name", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
