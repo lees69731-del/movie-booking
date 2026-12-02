@@ -521,7 +521,7 @@ else:
     recent_movies = df.sort_values(by=["date", "audience_count"], ascending=[False, False])["movie_name"].unique()
     selected_movie = st.selectbox("4. 관람할 영화를 선택하세요", recent_movies)
 
-    manual_movie = st.text_input("목록에 없는 영화 제목 직접 입력 (선택)")
+    manual_movie = st.text_input("목록에 없는 영화·개봉 예정작 제목 직접 입력 (선택)")
     if manual_movie.strip():
         selected_movie = manual_movie.strip()
 
@@ -537,21 +537,25 @@ else:
     else:
         feat_screen = int(round(df["screen_count"].median()))
         feat_show = int(round(df["show_count"].median()))
-        data_source_note = "직접 입력 영화 (권역 중앙값 기준 추정)"
+        data_source_note = "직접 입력·개봉 예정 영화 (권역 중앙값 기준 추정)"
         open_dt_str = MANUAL_OPEN_DATES.get(selected_movie, "").strip()
 
     auto_week = 1
     auto_week_msg = None
+    is_pre_release = False
 
     if len(open_dt_str) == 8 and open_dt_str.isdigit():
         open_date_obj = datetime.strptime(open_dt_str, "%Y%m%d").date()
         diff_days = (target_date - open_date_obj).days
         if diff_days < 0:
+            is_pre_release = True
             auto_week = 1
-            auto_week_msg = f"개봉일({open_date_obj}) 이전 날짜입니다."
+            auto_week_msg = f"개봉 예정작 (개봉일 {open_date_obj} 기준 {abs(diff_days)}일 전 · 권역 중앙값 기반 추정)"
         else:
             auto_week = min(8, (diff_days // 7) + 1)
             auto_week_msg = f"개봉일({open_date_obj}) 기준 관람일 {diff_days + 1}일차 → {auto_week}주차 자동 반영"
+    elif movie_df.empty:
+        auto_week_msg = "개봉 예정·직접 입력 영화 (개봉일 미등록 시 1주차 기준·권역 중앙값 추정)"
 
     if auto_week_msg:
         st.caption(f"📅 {auto_week_msg}")
@@ -644,10 +648,16 @@ else:
     st.progress(congestion_score / 100)
 
     if goods_matched:
-        st.info(
-            f"🎁 **[{goods_schedule} · {goods_type}] 적용:** "
-            f"특전 수령 목적 관객이 집중되어 일반 회차보다 매진 위험도가 **+{goods_bonus}%** 상승합니다."
-        )
+        if is_pre_release:
+            st.info(
+                f"🎁 **[{goods_schedule} · {goods_type}] 참고 적용:** "
+                f"선택 날짜가 개봉일 이전이므로, 사전 이벤트/프로모션 적용 시 매진 위험도가 **+{goods_bonus}%** 상승할 수 있습니다."
+            )
+        else:
+            st.info(
+                f"🎁 **[{goods_schedule} · {goods_type}] 적용:** "
+                f"특전 수령 목적 관객이 집중되어 일반 회차보다 매진 위험도가 **+{goods_bonus}%** 상승합니다."
+            )
 
     if congestion_score >= 75:
         st.error(f"🚨 **[매진·특전 소진 위험 높음]** '{selected_theater}'에서 '{selected_movie}' 예매 실패 가능성이 높습니다.")
