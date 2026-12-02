@@ -16,6 +16,14 @@ API_KEY = "560a557926752cca1b3021ec378174b4"
 
 MANUAL_OPEN_DATES = {
     "그로테스크": "20261126",
+    "발푸르기스의 회천": "20261104",
+    "극장판 마법소녀 마도카☆마기카 <발푸르기스의 회천>": "20261104",
+}
+
+EXCLUSIVE_CHAINS = {
+    "그로테스크": "메가박스",
+    "발푸르기스의 회천": "롯데시네마",
+    "극장판 마법소녀 마도카☆마기카 <발푸르기스의 회천>": "롯데시네마",
 }
 
 REGION_CODES = {
@@ -248,6 +256,28 @@ ALL_REGIONAL_THEATERS = {
     }
 }
 
+def find_exclusive_chain(movie_title: str) -> str | None:
+    clean_title = str(movie_title).strip()
+    if not clean_title:
+        return None
+    if clean_title in EXCLUSIVE_CHAINS:
+        return EXCLUSIVE_CHAINS[clean_title]
+    for registered_title, chain_name in EXCLUSIVE_CHAINS.items():
+        if registered_title in clean_title or clean_title in registered_title:
+            return chain_name
+    return None
+
+def find_manual_open_date(movie_title: str) -> str:
+    clean_title = str(movie_title).strip()
+    if not clean_title:
+        return ""
+    if clean_title in MANUAL_OPEN_DATES:
+        return MANUAL_OPEN_DATES[clean_title].strip()
+    for registered_title, dt_str in MANUAL_OPEN_DATES.items():
+        if registered_title in clean_title or clean_title in registered_title:
+            return str(dt_str).strip()
+    return ""
+
 def build_catalog_theaters(region_label: str, area_codes: list[str]) -> pd.DataFrame:
     default_code = area_codes[0] if area_codes else "0105000"
     rows = []
@@ -456,7 +486,7 @@ def train_model(df):
     return model, r2, mae
 
 st.title("🎬 주말·주중 영화 예매 실패 방지 & 극장별 혼잡도 예측 서비스")
-st.markdown("KOBIS 공식 오픈 API와 `Ridge` 회귀 모델에 **주말·주중 특전 옵션**을 결합하여 좌석 매진 및 특전 소진 위험도를 예측합니다.")
+st.markdown("KOBIS 공식 오픈 API와 `Ridge` 회귀 모델에 **주말·주중 특전 및 단독 상영 체인 옵션**을 결합하여 좌석 매진 및 특전 소진 위험도를 예측합니다.")
 
 with st.sidebar:
     st.header("🔍 예매 조건 설정")
@@ -525,6 +555,26 @@ else:
     if manual_movie.strip():
         selected_movie = manual_movie.strip()
 
+    exclusive_brand = find_exclusive_chain(selected_movie)
+    is_chain_mismatch = (
+        exclusive_brand is not None
+        and selected_brand != "전체"
+        and selected_brand != exclusive_brand
+    )
+    is_chain_matched = (
+        exclusive_brand is not None
+        and selected_brand == exclusive_brand
+    )
+
+    if is_chain_mismatch:
+        st.warning(
+            f"⚠️ **[{exclusive_brand} 단독 상영작 알림]** '{selected_movie}'은(는) **{exclusive_brand}** 단독 상영작으로 등록되어 있어, "
+            f"선택하신 **{selected_brand}**({selected_theater})에서는 상영하지 않거나 예매가 불가할 수 있습니다. "
+            f"**{exclusive_brand}** 지점으로 변경해 확인해 보세요."
+        )
+    elif is_chain_matched:
+        st.info(f"🎟️ **[{exclusive_brand} 단독 상영작]** 해당 체인 지점으로 관람 및 특전 수요가 집중될 수 있습니다.")
+
     movie_df = df[df["movie_name"] == selected_movie].sort_values(by="date", ascending=False)
 
     expected_scale = "일반 (권역 중앙값)"
@@ -542,7 +592,7 @@ else:
         feat_screen = latest_row["screen_count"]
         feat_show = latest_row["show_count"]
         data_source_note = "KOBIS 최근 박스오피스 이력 기반"
-        open_dt_str = str(latest_row.get("open_dt", "")).strip()
+        open_dt_str = str(latest_row.get("open_dt", "")).strip() or find_manual_open_date(selected_movie)
     else:
         med_screen = int(round(df["screen_count"].median()))
         med_show = int(round(df["show_count"].median()))
@@ -554,7 +604,7 @@ else:
         feat_screen = max(1, int(round(med_screen * scale_mult)))
         feat_show = max(1, int(round(med_show * scale_mult)))
         data_source_note = f"직접 입력·개봉 예정 영화 ({expected_scale} 기준 추정)"
-        open_dt_str = MANUAL_OPEN_DATES.get(selected_movie, "").strip()
+        open_dt_str = find_manual_open_date(selected_movie)
 
     auto_week = 1
     auto_week_msg = None
@@ -646,22 +696,34 @@ else:
         goods_matched = True
         goods_bonus = raw_bonus
 
-    congestion_score = min(100, max(5, base_score + goods_bonus))
+    exclusive_bonus = 6 if is_chain_matched else 0
+    congestion_score = min(100, max(5, base_score + goods_bonus + exclusive_bonus))
 
     st.divider()
     col1, col2, col3 = st.columns(3)
     day_label = "주말" if is_weekend_day else "주중"
     col1.metric(f"권역 예상 {day_label} 관객 수", f"{pred_region_audience:,}명")
     col2.metric("선택 극장 예상 방문 규모", f"{estimated_theater_audience:,}명")
+
+    delta_parts = []
+    if goods_matched:
+        delta_parts.append(f"{goods_type} +{goods_bonus}%")
+    if exclusive_bonus > 0:
+        delta_parts.append(f"단독상영 +{exclusive_bonus}%")
+    delta_text = " · ".join(delta_parts) if delta_parts else "특전 미적용"
+
     col3.metric(
         "선택 극장 매진 위험도",
         f"{congestion_score}%",
-        delta=f"{goods_type} +{goods_bonus}%" if goods_matched else "특전 미적용",
-        delta_color="inverse" if goods_matched else "off"
+        delta=delta_text,
+        delta_color="inverse" if (goods_matched or exclusive_bonus > 0) else "off"
     )
 
     st.subheader(f"📍 [{selected_theater}] 예매 분석 및 실패 방지 가이드")
     st.progress(congestion_score / 100)
+
+    if is_chain_mismatch:
+        st.caption(f"※ {exclusive_brand} 단독 상영작 기준으로 안내되고 있으므로, 현재 선택한 {selected_brand} 지점의 실제 예매 가능 여부를 먼저 확인해 주세요.")
 
     if goods_matched:
         if is_pre_release:
@@ -693,6 +755,6 @@ else:
         st.write(f"- **예측 기준:** `{data_source_note}`")
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
         st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
-        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 개봉일 연동 주차·특전 가중치 보정")
+        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 개봉일 연동 주차·특전·단독상영 가중치 보정")
         if not movie_df.empty:
             st.dataframe(movie_df[["date", "movie_name", "open_dt", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
