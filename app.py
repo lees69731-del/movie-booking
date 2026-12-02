@@ -40,6 +40,236 @@ REGION_CODES = {
     ]
 }
 
+ALL_REGIONAL_THEATERS = {
+    "광주광역시": {
+        "CGV": [
+            "CGV 전대(광주)", "CGV 광주충장로", "CGV 광주상무", "CGV 광주첨단",
+            "CGV 광주하남", "CGV 광주용봉", "CGV 광주금남로"
+        ],
+        "메가박스": [
+            "메가박스 전대(광주)", "메가박스 광주상무", "메가박스 광주하남",
+            "메가박스 첨단", "메가박스 송파·광주권역(광주터미널)"
+        ],
+        "롯데시네마": [
+            "롯데시네마 광주(백화점)", "롯데시네마 수완", "롯데시네마 충장로",
+            "롯데시네마 광주광산", "롯데시네마 첨단"
+        ],
+        "기타 상영관": [
+            "광주독립영화관", "광주극장", "국립아시아문화전당 극장3"
+        ]
+    },
+    "전라남도": {
+        "CGV": [
+            "CGV 순천", "CGV 여수웅천", "CGV 여수신기", "CGV 목포",
+            "CGV 목포하당", "CGV 광양", "CGV 나주", "CGV 해남"
+        ],
+        "메가박스": [
+            "메가박스 목포", "메가박스 목포하당(포르모)", "메가박스 순천",
+            "메가박스 남악", "메가박스 여수웅천"
+        ],
+        "롯데시네마": [
+            "롯데시네마 여수웅천", "롯데시네마 순천", "롯데시네마 남악", "롯데시네마 광주·전남(무안)"
+        ],
+        "기타 상영관": [
+            "순천시네마", "여수작은영화관", "해남시네마", "고흥작은영화관"
+        ]
+    },
+    "서울특별시": {
+        "CGV": [
+            "CGV 용산아이파크몰", "CGV 강남", "CGV 홍대", "CGV 왕십리",
+            "CGV 여의도", "CGV 건대입구", "CGV 영등포", "CGV 신촌아트레온",
+            "CGV 명동역씨네라이브러리", "CGV 동대문", "CGV 송파", "CGV 구로",
+            "CGV 목동", "CGV 노원", "CGV 상봉", "CGV 중계", "CGV 불광",
+            "CGV 천호", "CGV 강변", "CGV 대학로", "CGV 청담씨네시티", "CGV 피카디리1958"
+        ],
+        "메가박스": [
+            "메가박스 코엑스", "메가박스 강남", "메가박스 홍대", "메가박스 성수",
+            "메가박스 목동", "메가박스 상암월드컵경기장", "메가박스 신촌", "메가박스 동대문",
+            "메가박스 군자", "메가박스 센트럴", "메가박스 이수", "메가박스 창동",
+            "메가박스 마곡", "메가박스 송파파크하비오", "메가박스 아트나인"
+        ],
+        "롯데시네마": [
+            "롯데시네마 월드타워", "롯데시네마 건대입구", "롯데시네마 에비뉴엘(명동)",
+            "롯데시네마 김포공항", "롯데시네마 영등포", "롯데시네마 신도림", "롯데시네마 청량리",
+            "롯데시네마 노원", "롯데시네마 수유", "롯데시네마 은평(롯데몰)", "롯데시네마 가산디지털",
+            "롯데시네마 독산", "롯데시네마 브로드웨이(신사)", "롯데시네마 서울대입구", "롯데시네마 합정"
+        ],
+        "기타 상영관": [
+            "KU시네마테크", "인디스페이스", "서울아트시네마", "CGV아트하우스(압구정·용산)", "씨네큐브 광화문"
+        ]
+    },
+    "경기도": {
+        "CGV": [
+            "CGV 판교", "CGV 수원", "CGV 죽전", "CGV 일산", "CGV 평촌",
+            "CGV 의정부", "CGV 소풍", "CGV 부천역", "CGV 안산", "CGV 동탄",
+            "CGV 광교", "CGV 기흥", "CGV 서현", "CGV 야탑", "CGV 김포운양",
+            "CGV 평택", "CGV 구리", "CGV 다산", "CGV 시흥", "CGV 배곧"
+        ],
+        "메가박스": [
+            "메가박스 고양스타필드", "메가박스 하남스타필드", "메가박스 수원AK플라자",
+            "메가박스 영통", "메가박스 백석", "메가박스 분당", "메가박스 킨텍스",
+            "메가박스 안산중앙", "메가박스 의정부민락", "메가박스 구리역", "메가박스 남양주현대아울렛",
+            "메가박스 파주출판도시", "메가박스 시흥석수", "메가박스 용인테크노밸리", "메가박스 평택비전"
+        ],
+        "롯데시네마": [
+            "롯데시네마 수원", "롯데시네마 광명아울렛", "롯데시네마 부천역",
+            "롯데시네마 평촌", "롯데시네마 안산", "롯데시네마 동탄", "롯데시네마 산본피트인",
+            "롯데시네마 라페스타", "롯데시네마 주엽", "롯데시네마 의정부민락", "롯데시네마 구리",
+            "롯데시네마 안양일번가", "롯데시네마 오산", "롯데시네마 성남중앙"
+        ],
+        "기타 상영관": [
+            "백석벨라시타 시네마", "경기상상캠퍼스·독립영화관"
+        ]
+    },
+    "부산광역시": {
+        "CGV": [
+            "CGV 센텀시티", "CGV 서면", "CGV 해운대", "CGV 아시아드",
+            "CGV 남포", "CGV 대연", "CGV 동래", "CGV 덕천", "CGV 화명", "CGV 정관"
+        ],
+        "메가박스": [
+            "메가박스 해운대(장산)", "메가박스 서면", "메가박스 덕천",
+            "메가박스 부산대", "메가박스 사상", "메가박스 송도"
+        ],
+        "롯데시네마": [
+            "롯데시네마 부산본점", "롯데시네마 센텀시티", "롯데시네마 광복",
+            "롯데시네마 동래", "롯데시네마 해운대(장산)", "롯데시네마 서면(전포)",
+            "롯데시네마 사상", "롯데시네마 대영", "롯데시네마 오시리아"
+        ],
+        "기타 상영관": [
+            "영화의전당", "국도예술관", "무사이극장"
+        ]
+    },
+    "대구광역시": {
+        "CGV": [
+            "CGV 대구아카데미", "CGV 대구스타디움", "CGV 대구한일",
+            "CGV 칠곡", "CGV 대구월성", "CGV 대구수성", "CGV 대구현대"
+        ],
+        "메가박스": [
+            "메가박스 대구신세계(동대구)", "메가박스 대구이시아폴리스",
+            "메가박스 북대구(칠곡)", "메가박스 만경관"
+        ],
+        "롯데시네마": [
+            "롯데시네마 동성로", "롯데시네마 성서", "롯데시네마 상인",
+            "롯데시네마 율하", "롯데시네마 대구광장", "롯데시네마 프리미엄만경"
+        ],
+        "기타 상영관": [
+            "오오극장", "동성아트홀"
+        ]
+    },
+    "인천광역시": {
+        "CGV": [
+            "CGV 인천", "CGV 송도", "CGV 연수역", "CGV 부평",
+            "CGV 계양", "CGV 인천논현", "CGV 청라"
+        ],
+        "메가박스": [
+            "메가박스 송도", "메가박스 청라지젤", "메가박스 영종", "메가박스 검단"
+        ],
+        "롯데시네마": [
+            "롯데시네마 인천터미널", "롯데시네마 부평역사", "롯데시네마 청라",
+            "롯데시네마 인천아시아드", "롯데시네마 검단"
+        ],
+        "기타 상영관": [
+            "영화공간주안", "애관극장"
+        ]
+    },
+    "대전광역시": {
+        "CGV": [
+            "CGV 대전", "CGV 대전터미널", "CGV 유성노은", "CGV 탄방", "CGV 대전가오"
+        ],
+        "메가박스": [
+            "메가박스 대전신세계 아트앤사이언스", "메가박스 대전유성", "메가박스 중앙로", "메가박스 대전현대아울렛"
+        ],
+        "롯데시네마": [
+            "롯데시네마 대전센트럴", "롯데시네마 대전둔산", "롯데시네마 대전관저", "롯데시네마 대전역"
+        ],
+        "기타 상영관": [
+            "대전아트시네마", "씨네인디유"
+        ]
+    },
+    "울산광역시": {
+        "CGV": ["CGV 울산삼산", "CGV 울산진장", "CGV 울산동구"],
+        "메가박스": ["메가박스 울산", "메가박스 울산북구"],
+        "롯데시네마": ["롯데시네마 울산성남", "롯데시네마 울산"]
+    },
+    "세종특별자치시": {
+        "CGV": ["CGV 세종"],
+        "메가박스": ["메가박스 세종나성", "메가박스 세종청사"],
+        "롯데시네마": ["롯데시네마 세종"]
+    },
+    "강원특별자치도": {
+        "CGV": ["CGV 춘천", "CGV 원주", "CGV 강릉", "CGV 인제", "CGV 속초"],
+        "메가박스": ["메가박스 속초", "메가박스 남춘천", "메가박스 원주", "메가박스 강릉"],
+        "롯데시네마": ["롯데시네마 원주무실", "롯데시네마 춘천", "롯데시네마 동해"]
+    },
+    "충청북도": {
+        "CGV": ["CGV 청주(서문)", "CGV 청주지웰시티", "CGV 충주", "CGV 제천", "CGV 청주터미널"],
+        "메가박스": ["메가박스 청주사창", "메가박스 충주", "메가박스 오창", "메가박스 청주충북대"],
+        "롯데시네마": ["롯데시네마 청주용암", "롯데시네마 충주", "롯데시네마 청주성안길"]
+    },
+    "충청남도": {
+        "CGV": ["CGV 천안터미널", "CGV 천안펜타포트", "CGV 아산", "CGV 서산", "CGV 당진", "CGV 홍성"],
+        "메가박스": ["메가박스 천안", "메가박스 당진", "메가박스 공주", "메가박스 세종·내포"],
+        "롯데시네마": ["롯데시네마 천안아산역", "롯데시네마 서산", "롯데시네마 당진", "롯데시네마 아산터미널"]
+    },
+    "전북특별자치도": {
+        "CGV": ["CGV 전주효자", "CGV 전주고사", "CGV 군산", "CGV 익산", "CGV 정읍", "CGV 남원"],
+        "메가박스": ["메가박스 전주객사", "메가박스 전주혁신", "메가박스 군산", "메가박스 익산"],
+        "롯데시네마": ["롯데시네마 전주(백화점)", "롯데시네마 전주평화", "롯데시네마 군산몰", "롯데시네마 익산모현"]
+    },
+    "경상북도": {
+        "CGV": ["CGV 포항", "CGV 구미", "CGV 경산", "CGV 안동", "CGV 김천", "CGV 상주"],
+        "메가박스": ["메가박스 포항", "메가박스 구미강동", "메가박스 경주", "메가박스 안동"],
+        "롯데시네마": ["롯데시네마 포항", "롯데시네마 구미공단", "롯데시네마 경주", "롯데시네마 영주"]
+    },
+    "경상남도": {
+        "CGV": ["CGV 창원더시티", "CGV 마산", "CGV 김해", "CGV 진주", "CGV 거제", "CGV 양산"],
+        "메가박스": ["메가박스 창원", "메가박스 김해", "메가박스 양산라피에스타", "메가박스 진주중안", "메가박스 통영"],
+        "롯데시네마": ["롯데시네마 창원", "롯데시네마 김해부원", "롯데시네마 진주", "롯데시네마 거창", "롯데시네마 통영"]
+    },
+    "제주특별자치도": {
+        "CGV": ["CGV 제주노형", "CGV 제주"],
+        "메가박스": ["메가박스 제주삼화"],
+        "롯데시네마": ["롯데시네마 제주연동", "롯데시네마 제주서귀포"]
+    }
+}
+
+def build_catalog_theaters(region_label: str, area_codes: list[str]) -> pd.DataFrame:
+    default_code = area_codes[0] if area_codes else "0105000"
+    rows = []
+
+    if region_label == "전남광주통합특별시 (광주+전남)":
+        target_regions = ["광주광역시", "전라남도"]
+    elif region_label == "전국 전체":
+        target_regions = list(ALL_REGIONAL_THEATERS.keys())
+    else:
+        target_regions = [region_label]
+
+    for r_name in target_regions:
+        brand_map = ALL_REGIONAL_THEATERS.get(r_name, {})
+        for brand, names in brand_map.items():
+            for name in names:
+                rows.append({
+                    "theater_name": name,
+                    "region_code": default_code,
+                    "brand": brand
+                })
+
+    if not rows:
+        short_region = region_label.split(" ")[0]
+        for brand, prefix in [("CGV", "CGV"), ("메가박스", "메가박스"), ("롯데시네마", "롯데시네마")]:
+            rows.append({
+                "theater_name": f"{prefix} {short_region}점",
+                "region_code": default_code,
+                "brand": brand
+            })
+
+    df_t = pd.DataFrame(rows).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
+    total = len(df_t)
+    df_t["capacity_weight"] = [
+        round(1.25 - (idx / max(1, total - 1)) * 0.35, 2) for idx in range(total)
+    ]
+    return df_t
+
 def detect_brand(name: str) -> str:
     upper_name = str(name).upper()
     if "CGV" in upper_name:
@@ -133,8 +363,9 @@ def fetch_kobis_data(api_key, area_codes, days=21):
     }), None
 
 @st.cache_data(ttl=86400)
-def fetch_kobis_all_theaters(api_key, area_codes):
-    theaters = []
+def fetch_all_theaters(api_key, region_label, area_codes):
+    catalog_df = build_catalog_theaters(region_label, area_codes)
+    api_rows = []
     for code in area_codes:
         page = 1
         while True:
@@ -154,7 +385,7 @@ def fetch_kobis_all_theaters(api_key, area_codes):
                 for t in t_list:
                     name = t.get("theaterNm")
                     if name:
-                        theaters.append({
+                        api_rows.append({
                             "theater_name": name,
                             "region_code": code,
                             "brand": detect_brand(name)
@@ -165,15 +396,17 @@ def fetch_kobis_all_theaters(api_key, area_codes):
             except Exception:
                 break
 
-    if not theaters:
-        return pd.DataFrame(columns=["theater_name", "region_code", "brand", "capacity_weight"])
+    if api_rows:
+        df_api = pd.DataFrame(api_rows).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
+        merged = pd.concat([catalog_df[["theater_name", "region_code", "brand"]], df_api], ignore_index=True)
+        merged = merged.drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
+        total = len(merged)
+        merged["capacity_weight"] = [
+            round(1.25 - (idx / max(1, total - 1)) * 0.35, 2) for idx in range(total)
+        ]
+        return merged
 
-    df_t = pd.DataFrame(theaters).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
-    total = len(df_t)
-    df_t["capacity_weight"] = [
-        round(1.25 - (idx / max(1, total - 1)) * 0.35, 2) for idx in range(total)
-    ]
-    return df_t
+    return catalog_df
 
 def train_model(df):
     X = df[["screen_count", "show_count", "is_saturday", "is_sunday"]]
@@ -215,18 +448,10 @@ with st.sidebar:
     if "custom_theaters" not in st.session_state:
         st.session_state.custom_theaters = []
 
-    df_theaters = fetch_kobis_all_theaters(API_KEY, area_codes).copy()
+    df_theaters = fetch_all_theaters(API_KEY, selected_region, area_codes).copy()
     if st.session_state.custom_theaters:
         df_custom = pd.DataFrame(st.session_state.custom_theaters)
         df_theaters = pd.concat([df_custom, df_theaters], ignore_index=True).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
-
-    if df_theaters.empty:
-        df_theaters = pd.DataFrame([{
-            "theater_name": f"{selected_region.split(' ')[0]} 대표 상영관",
-            "region_code": area_codes[0],
-            "brand": "기타 상영관",
-            "capacity_weight": 1.0
-        }])
 
     brand_options = ["전체", "CGV", "메가박스", "롯데시네마", "기타 상영관"]
     selected_brand = st.selectbox("1-1. 영화관 브랜드 선택", brand_options)
