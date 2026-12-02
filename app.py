@@ -36,6 +36,7 @@ REGION_CODES = {
 @st.cache_data(ttl=3600)
 def fetch_kobis_data(api_key, area_codes, days=21):
     data_list = []
+    last_error = None
     for i in range(1, days + 1):
         target_date = datetime.now() - timedelta(days=i)
         date_str = target_date.strftime("%Y%m%d")
@@ -45,15 +46,19 @@ def fetch_kobis_data(api_key, area_codes, days=21):
 
         for code in area_codes:
             url = (
-                f"http://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/"
+                f"https://kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/"
                 f"searchDailyBoxOfficeList.json?key={api_key}&targetDt={date_str}"
             )
             if code:
                 url += f"&wideAreaCd={code}"
             try:
-                res = requests.get(url, timeout=5)
+                res = requests.get(url, timeout=8)
                 if res.status_code == 200:
-                    box_list = res.json().get("boxOfficeResult", {}).get("dailyBoxOfficeList", [])
+                    payload = res.json()
+                    if "faultInfo" in payload:
+                        last_error = payload["faultInfo"].get("message", str(payload["faultInfo"]))
+                        continue
+                    box_list = payload.get("boxOfficeResult", {}).get("dailyBoxOfficeList", [])
                     for item in box_list:
                         data_list.append({
                             "date": date_str,
@@ -64,29 +69,32 @@ def fetch_kobis_data(api_key, area_codes, days=21):
                             "is_sunday": is_sun,
                             "audience_count": int(item.get("audiCnt", 0))
                         })
-            except Exception:
+                else:
+                    last_error = f"HTTP {res.status_code}"
+            except Exception as e:
+                last_error = str(e)
                 continue
 
     df_raw = pd.DataFrame(data_list)
     if df_raw.empty:
-        return df_raw
+        return df_raw, last_error
 
     return df_raw.groupby(["date", "movie_name", "is_saturday", "is_sunday"], as_index=False).agg({
         "screen_count": "sum",
         "show_count": "sum",
         "audience_count": "sum"
-    })
+    }), None
 
 @st.cache_data(ttl=86400)
 def fetch_theater_list(api_key, area_codes):
     theaters = []
     for code in area_codes:
         url = (
-            f"http://www.kobis.or.kr/kobisopenapi/webservice/rest/theater/"
+            f"https://kobis.or.kr/kobisopenapi/webservice/rest/theater/"
             f"searchTheaterList.json?key={api_key}&wideAreaCd={code}&itemPerPage=100"
         )
         try:
-            res = requests.get(url, timeout=5)
+            res = requests.get(url, timeout=8)
             if res.status_code == 200:
                 t_list = res.json().get("theaterListResult", {}).get("theaterList", [])
                 for t in t_list:
@@ -174,10 +182,12 @@ with st.sidebar:
     )
 
 with st.spinner(f"[{selected_region}] KOBIS 공식 API 데이터를 수집하고 모델을 학습 중입니다..."):
-    df = fetch_kobis_data(API_KEY, area_codes, days=21)
+    df, api_err = fetch_kobis_data(API_KEY, area_codes, days=21)
 
 if df.empty:
     st.error("데이터를 불러오지 못했습니다. KOBIS API 키가 올바르게 입력되었는지 확인해주세요.")
+    if api_err:
+        st.warning(f"상세 응답/오류: {api_err}")
 else:
     model, r2, mae = train_model(df)
 
