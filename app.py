@@ -33,6 +33,16 @@ REGION_CODES = {
     "제주특별자치도": ["0105160"]
 }
 
+def detect_brand(name: str) -> str:
+    upper_name = str(name).upper()
+    if "CGV" in upper_name:
+        return "CGV"
+    if "메가박스" in str(name) or "MEGABOX" in upper_name:
+        return "메가박스"
+    if "롯데시네마" in str(name) or "LOTTE" in upper_name:
+        return "롯데시네마"
+    return "기타 상영관"
+
 @st.cache_data(ttl=3600)
 def fetch_kobis_data(api_key, area_codes, days=21):
     data_list = []
@@ -77,7 +87,6 @@ def fetch_kobis_data(api_key, area_codes, days=21):
                 last_error = str(e)
                 continue
 
-        # 권역별 데이터가 비어 있으면 전국 일별 박스오피스로 대체 수집
         if not day_items:
             fallback_url = (
                 f"https://kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/"
@@ -255,7 +264,7 @@ else:
 
     pred_region_audience = max(0, int(round(model.predict(input_df)[0])))
 
-    theater_row = df_theaters[df_theaters["theater_name"] == selected_theater].iloc[0]
+    theater_row = filtered_theaters[filtered_theaters["theater_name"] == selected_theater].iloc[0]
     theater_weight = float(theater_row["capacity_weight"])
     num_theaters = max(1, len(df_theaters))
 
