@@ -555,25 +555,49 @@ else:
     if manual_movie.strip():
         selected_movie = manual_movie.strip()
 
-    exclusive_brand = find_exclusive_chain(selected_movie)
+    preset_chain = find_exclusive_chain(selected_movie)
+    chain_options = ["전체 상영", "CGV 단독", "메가박스 단독", "롯데시네마 단독"]
+    default_chain_idx = 0
+    if preset_chain == "CGV":
+        default_chain_idx = 1
+    elif preset_chain == "메가박스":
+        default_chain_idx = 2
+    elif preset_chain == "롯데시네마":
+        default_chain_idx = 3
+
+    selected_scope = st.selectbox(
+        "상영 형태 (등록작 자동 반영 · 미등록 독점작 직접 선택 가능)",
+        chain_options,
+        index=default_chain_idx,
+        key=f"scope_{selected_movie}"
+    )
+
+    active_exclusive_brand = None
+    if selected_scope == "CGV 단독":
+        active_exclusive_brand = "CGV"
+    elif selected_scope == "메가박스 단독":
+        active_exclusive_brand = "메가박스"
+    elif selected_scope == "롯데시네마 단독":
+        active_exclusive_brand = "롯데시네마"
+
     is_chain_mismatch = (
-        exclusive_brand is not None
+        active_exclusive_brand is not None
         and selected_brand != "전체"
-        and selected_brand != exclusive_brand
+        and selected_brand != active_exclusive_brand
     )
     is_chain_matched = (
-        exclusive_brand is not None
-        and selected_brand == exclusive_brand
+        active_exclusive_brand is not None
+        and selected_brand == active_exclusive_brand
     )
 
     if is_chain_mismatch:
         st.warning(
-            f"⚠️ **[{exclusive_brand} 단독 상영작 알림]** '{selected_movie}'은(는) **{exclusive_brand}** 단독 상영작으로 등록되어 있어, "
+            f"⚠️ **[{active_exclusive_brand} 단독 상영작 알림]** '{selected_movie}'은(는) **{active_exclusive_brand}** 단독 상영으로 설정되어 있어, "
             f"선택하신 **{selected_brand}**({selected_theater})에서는 상영하지 않거나 예매가 불가할 수 있습니다. "
-            f"**{exclusive_brand}** 지점으로 변경해 확인해 보세요."
+            f"**{active_exclusive_brand}** 지점으로 변경해 확인해 보세요."
         )
     elif is_chain_matched:
-        st.info(f"🎟️ **[{exclusive_brand} 단독 상영작]** 해당 체인 지점으로 관람 및 특전 수요가 집중될 수 있습니다.")
+        st.info(f"🎟️ **[{active_exclusive_brand} 단독 상영작]** 해당 체인 지점으로 관람 및 특전 수요가 집중될 수 있습니다.")
 
     movie_df = df[df["movie_name"] == selected_movie].sort_values(by="date", ascending=False)
 
@@ -723,7 +747,7 @@ else:
     st.progress(congestion_score / 100)
 
     if is_chain_mismatch:
-        st.caption(f"※ {exclusive_brand} 단독 상영작 기준으로 안내되고 있으므로, 현재 선택한 {selected_brand} 지점의 실제 예매 가능 여부를 먼저 확인해 주세요.")
+        st.caption(f"※ {active_exclusive_brand} 단독 상영 기준으로 안내되고 있으므로, 현재 선택한 {selected_brand} 지점의 실제 예매 가능 여부를 먼저 확인해 주세요.")
 
     if goods_matched:
         if is_pre_release:
