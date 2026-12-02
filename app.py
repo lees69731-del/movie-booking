@@ -835,8 +835,16 @@ else:
             f"특전 수령이 목적이라면 지점별 특전 지급 공지를 먼저 확인해 보세요."
         )
 
+    capital_regions = {"서울특별시", "경기도", "인천광역시"}
+    is_capital_region = selected_region in capital_regions
+    cheering_weight = 10 if is_capital_region else 5
+
     if is_cheering_session:
-        st.info("📣 **[응원상영·싱어롱 특별 회차]** 일반 회차보다 좌석 선점과 현장 팬덤 집중도가 높아 예매 경쟁이 치열할 수 있습니다.")
+        region_note = "수도권 거점 편성·수요 반영" if is_capital_region else "비수도권 회차 규모 반영"
+        st.info(
+            f"📣 **[응원상영·싱어롱 특별 회차 (+{cheering_weight}% · {region_note})]** "
+            f"응원상영 회차는 좌석 선점 속도가 빠를 수 있으므로 예매 알림 설정과 회차별 관람 규정 사전 확인을 권장합니다."
+        )
 
     movie_df = df[df["movie_name"] == selected_movie].sort_values(by="date", ascending=False)
 
@@ -963,7 +971,7 @@ else:
         goods_bonus = raw_bonus
 
     exclusive_bonus = 6 if (is_chain_matched and not is_no_screening) else 0
-    cheering_bonus = 10 if (is_cheering_session and not is_no_screening) else 0
+    cheering_bonus = cheering_weight if (is_cheering_session and not is_no_screening) else 0
 
     time_slot_delta = 0
     if not is_no_screening:
@@ -1042,7 +1050,7 @@ else:
 
         if is_cheering_session:
             st.info(
-                f"📣 **[응원상영·싱어롱 보정 +{cheering_bonus}% 적용]:** "
+                f"📣 **[응원상영·싱어롱 보정 +{cheering_bonus}% 적용 ({selected_region})]:** "
                 f"응원상영 회차는 오픈 직후 좌석이 빠르게 차므로 예매 알림 설정과 회차별 관람 규정(응원봉·발성 가능 여부) 사전 확인을 권장합니다."
             )
 
@@ -1064,6 +1072,6 @@ else:
         st.write(f"- **예측 기준:** `{data_source_note}`")
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
         st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
-        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 개봉일 주차·특전·단독/미상영 지점·응원상영·시간대 성향 가중치 보정")
+        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 개봉일 주차·특전·단독/미상영 지점·권역별 응원상영·시간대 성향 가중치 보정")
         if not movie_df.empty:
             st.dataframe(movie_df[["date", "movie_name", "open_dt", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
