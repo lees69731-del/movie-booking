@@ -40,19 +40,142 @@ REGION_CODES = {
     ]
 }
 
-def build_fallback_theaters(region_label: str, area_codes: list[str]) -> pd.DataFrame:
-    short_region = region_label.split(" ")[0]
-    default_map = {
-        "CGV": [f"CGV {short_region}점", f"CGV {short_region}역점", f"CGV {short_region}센트럴"],
-        "메가박스": [f"메가박스 {short_region}", f"메가박스 {short_region}스타필드", f"메가박스 {short_region}센트럴"],
-        "롯데시네마": [f"롯데시네마 {short_region}", f"롯데시네마 {short_region}백화점", f"롯데시네마 {short_region}몰"]
+# 권역별 상세 지점 목록 (발표 및 시연용 상세 상영관)
+DETAILED_THEATERS = {
+    "광주광역시": {
+        "CGV": ["CGV 전대(광주)", "CGV 광주충장로", "CGV 광주상무", "CGV 광주첨단", "CGV 광주하남", "CGV 광주용봉"],
+        "메가박스": ["메가박스 전대(광주)", "메가박스 광주상무", "메가박스 광주하남", "메가박스 첨단"],
+        "롯데시네마": ["롯데시네마 광주(백화점)", "롯데시네마 수완", "롯데시네마 충장로", "롯데시네마 광주광산"]
+    },
+    "전라남도": {
+        "CGV": ["CGV 순천", "CGV 여수웅천", "CGV 목포", "CGV 목포하당", "CGV 광양"],
+        "메가박스": ["메가박스 목포", "메가박스 순천", "메가박스 남악"],
+        "롯데시네마": ["롯데시네마 여수웅천", "롯데시네마 순천", "롯데시네마 남악"]
+    },
+    "전남광주통합특별시 (광주+전남)": {
+        "CGV": [
+            "CGV 전대(광주)", "CGV 광주충장로", "CGV 광주상무", "CGV 광주첨단", "CGV 광주하남",
+            "CGV 순천", "CGV 여수웅천", "CGV 목포"
+        ],
+        "메가박스": [
+            "메가박스 전대(광주)", "메가박스 광주상무", "메가박스 광주하남", "메가박스 첨단",
+            "메가박스 목포", "메가박스 순천", "메가박스 남악"
+        ],
+        "롯데시네마": [
+            "롯데시네마 광주(백화점)", "롯데시네마 수완", "롯데시네마 충장로", "롯데시네마 광주광산",
+            "롯데시네마 여수웅천", "롯데시네마 순천", "롯데시네마 남악"
+        ]
+    },
+    "서울특별시": {
+        "CGV": ["CGV 용산아이파크몰", "CGV 강남", "CGV 홍대", "CGV 왕십리", "CGV 여의도", "CGV 건대입구"],
+        "메가박스": ["메가박스 코엑스", "메가박스 강남", "메가박스 홍대", "메가박스 성수", "메가박스 목동"],
+        "롯데시네마": ["롯데시네마 월드타워", "롯데시네마 건대입구", "롯데시네마 에비뉴엘(명동)", "롯데시네마 김포공항"]
+    },
+    "경기도": {
+        "CGV": ["CGV 판교", "CGV 수원", "CGV 죽전", "CGV 일산", "CGV 평촌", "CGV 의정부"],
+        "메가박스": ["메가박스 고양스타필드", "메가박스 하남스타필드", "메가박스 수원AK플라자", "메가박스 영통", "메가박스 백석"],
+        "롯데시네마": ["롯데시네마 수원", "롯데시네마 광명아울렛", "롯데시네마 부천역", "롯데시네마 평촌", "롯데시네마 안산"]
+    },
+    "부산광역시": {
+        "CGV": ["CGV 센텀시티", "CGV 서면", "CGV 해운대", "CGV 아시아드", "CGV 남포"],
+        "메가박스": ["메가박스 해운대(장산)", "메가박스 서면", "메가박스 덕천", "메가박스 부산대"],
+        "롯데시네마": ["롯데시네마 부산본점", "롯데시네마 센텀시티", "롯데시네마 광복", "롯데시네마 동래"]
+    },
+    "대구광역시": {
+        "CGV": ["CGV 대구아카데미", "CGV 대구스타디움", "CGV 대구한일", "CGV 칠곡"],
+        "메가박스": ["메가박스 대구신세계(동대구)", "메가박스 대구이시아폴리스", "메가박스 북대구(칠곡)"],
+        "롯데시네마": ["롯데시네마 동성로", "롯데시네마 성서", "롯데시네마 상인", "롯데시네마 율하"]
+    },
+    "인천광역시": {
+        "CGV": ["CGV 인천", "CGV 송도", "CGV 연수역", "CGV 부평"],
+        "메가박스": ["메가박스 송도", "메가박스 청라지젤", "메가박스 영종"],
+        "롯데시네마": ["롯데시네마 인천터미널", "롯데시네마 부평역사", "롯데시네마 청라"]
+    },
+    "대전광역시": {
+        "CGV": ["CGV 대전", "CGV 대전터미널", "CGV 유성노은", "CGV 탄방"],
+        "메가박스": ["메가박스 대전신세계 아트앤사이언스", "메가박스 대전유성", "메가박스 중앙로"],
+        "롯데시네마": ["롯데시네마 대전센트럴", "롯데시네마 대전둔산", "롯데시네마 대전관저"]
+    },
+    "울산광역시": {
+        "CGV": ["CGV 울산삼산", "CGV 울산진장", "CGV 울산동구"],
+        "메가박스": ["메가박스 울산", "메가박스 울산북구"],
+        "롯데시네마": ["롯데시네마 울산성남", "롯데시네마 울산"]
+    },
+    "세종특별자치시": {
+        "CGV": ["CGV 세종"],
+        "메가박스": ["메가박스 세종나성", "메가박스 세종청사"],
+        "롯데시네마": ["롯데시네마 세종"]
+    },
+    "강원특별자치도": {
+        "CGV": ["CGV 춘천", "CGV 원주", "CGV 강릉"],
+        "메가박스": ["메가박스 속초", "메가박스 남춘천", "메가박스 원주"],
+        "롯데시네마": ["롯데시네마 원주무실", "롯데시네마 춘천"]
+    },
+    "충청북도": {
+        "CGV": ["CGV 청주(서문)", "CGV 청주지웰시티", "CGV 충주"],
+        "메가박스": ["메가박스 청주사창", "메가박스 충주"],
+        "롯데시네마": ["롯데시네마 청주용암", "롯데시네마 충주"]
+    },
+    "충청남도": {
+        "CGV": ["CGV 천안터미널", "CGV 천안펜타포트", "CGV 아산"],
+        "메가박스": ["메가박스 천안", "메가박스 당진", "메가박스 공주"],
+        "롯데시네마": ["롯데시네마 천안아산역", "롯데시네마 서산", "롯데시네마 당진"]
+    },
+    "전북특별자치도": {
+        "CGV": ["CGV 전주효자", "CGV 전주고사", "CGV 군산", "CGV 익산"],
+        "메가박스": ["메가박스 전주객사", "메가박스 전주혁신", "메가박스 군산"],
+        "롯데시네마": ["롯데시네마 전주(백화점)", "롯데시네마 전주평화", "롯데시네마 군산몰"]
+    },
+    "경상북도": {
+        "CGV": ["CGV 포항", "CGV 구미", "CGV 경산", "CGV 안동"],
+        "메가박스": ["메가박스 포항", "메가박스 구미강동", "메가박스 경주"],
+        "롯데시네마": ["롯데시네마 포항", "롯데시네마 구미공단", "롯데시네마 경주"]
+    },
+    "경상남도": {
+        "CGV": ["CGV 창원더시티", "CGV 마산", "CGV 김해", "CGV 진주"],
+        "메가박스": ["메가박스 창원", "메가박스 김해", "메가박스 양산라피에스타"],
+        "롯데시네마": ["롯데시네마 창원", "롯데시네마 김해부원", "롯데시네마 진주"]
+    },
+    "제주특별자치도": {
+        "CGV": ["CGV 제주노형", "CGV 제주"],
+        "메가박스": ["메가박스 제주삼화"],
+        "롯데시네마": ["롯데시네마 제주연동", "롯데시네마 제주서귀포"]
     }
-    rows = []
+}
+
+def build_detailed_theater_df(region_label: str, area_codes: list[str]) -> pd.DataFrame:
     default_code = area_codes[0] if area_codes else "0105000"
-    for names in default_map.values():
-        for name in names:
-            rows.append({"theater_name": name, "region_code": default_code})
-    return pd.DataFrame(rows)
+    rows = []
+
+    if region_label == "전국 전체":
+        for r_name, brand_dict in DETAILED_THEATERS.items():
+            for brand, names in brand_dict.items():
+                for name in names:
+                    rows.append({"theater_name": name, "region_code": default_code, "brand": brand})
+    else:
+        brand_dict = DETAILED_THEATERS.get(region_label)
+        if brand_dict:
+            for brand, names in brand_dict.items():
+                for name in names:
+                    rows.append({"theater_name": name, "region_code": default_code, "brand": brand})
+        else:
+            short_region = region_label.split(" ")[0]
+            fallback_map = {
+                "CGV": [f"CGV {short_region}점", f"CGV {short_region}역점"],
+                "메가박스": [f"메가박스 {short_region}", f"메가박스 {short_region}센트럴"],
+                "롯데시네마": [f"롯데시네마 {short_region}", f"롯데시네마 {short_region}백화점"]
+            }
+            for brand, names in fallback_map.items():
+                for name in names:
+                    rows.append({"theater_name": name, "region_code": default_code, "brand": brand})
+
+    df_t = pd.DataFrame(rows).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
+    total = len(df_t)
+    # 앞쪽 주요/인기 지점일수록 혼잡도 가중치 살짝 높게 배분
+    df_t["capacity_weight"] = [
+        round(1.25 - (idx / max(1, total - 1)) * 0.35, 2) for idx in range(total)
+    ]
+    return df_t
 
 def detect_brand(name: str) -> str:
     upper_name = str(name).upper()
@@ -148,7 +271,8 @@ def fetch_kobis_data(api_key, area_codes, days=21):
 
 @st.cache_data(ttl=86400)
 def fetch_theater_list(api_key, region_label, area_codes):
-    theaters = []
+    detailed_df = build_detailed_theater_df(region_label, area_codes)
+    api_rows = []
     for code in area_codes:
         url = (
             f"https://kobis.or.kr/kobisopenapi/webservice/rest/theater/"
@@ -161,21 +285,25 @@ def fetch_theater_list(api_key, region_label, area_codes):
                 for t in t_list:
                     name = t.get("theaterNm")
                     if name:
-                        theaters.append({
+                        api_rows.append({
                             "theater_name": name,
-                            "region_code": code
+                            "region_code": code,
+                            "brand": detect_brand(name)
                         })
         except Exception:
             continue
 
-    df_theaters = pd.DataFrame(theaters).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
-    if df_theaters.empty:
-        df_theaters = build_fallback_theaters(region_label, area_codes)
+    if api_rows:
+        df_api = pd.DataFrame(api_rows).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
+        merged = pd.concat([detailed_df[["theater_name", "region_code", "brand"]], df_api], ignore_index=True)
+        merged = merged.drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
+        total = len(merged)
+        merged["capacity_weight"] = [
+            round(1.25 - (idx / max(1, total - 1)) * 0.35, 2) for idx in range(total)
+        ]
+        return merged
 
-    total_theaters = len(df_theaters)
-    weights = [round(1.20 - (idx / max(1, total_theaters - 1)) * 0.30, 2) for idx in range(total_theaters)]
-    df_theaters["capacity_weight"] = weights
-    return df_theaters
+    return detailed_df
 
 def train_model(df):
     X = df[["screen_count", "show_count", "is_saturday", "is_sunday"]]
@@ -215,7 +343,8 @@ with st.sidebar:
     area_codes = REGION_CODES[selected_region]
 
     df_theaters = fetch_theater_list(API_KEY, selected_region, area_codes).copy()
-    df_theaters["brand"] = df_theaters["theater_name"].apply(detect_brand)
+    if "brand" not in df_theaters.columns:
+        df_theaters["brand"] = df_theaters["theater_name"].apply(detect_brand)
 
     brand_options = ["전체", "CGV", "메가박스", "롯데시네마", "기타 상영관"]
     selected_brand = st.selectbox("1-1. 영화관 브랜드 선택", brand_options)
@@ -234,7 +363,7 @@ with st.sidebar:
         }])
 
     theater_names = filtered_theaters["theater_name"].tolist()
-    selected_theater = st.selectbox("2. 방문 예정 영화관 (KOBIS 공식 목록)", theater_names)
+    selected_theater = st.selectbox("2. 방문 예정 상세 영화관 선택", theater_names)
 
     today = datetime.now().date()
     days_ahead = (5 - today.weekday()) % 7
@@ -358,7 +487,7 @@ else:
             "💡 **예매 실패 방지 대안 추천**\n"
             "- **시간대 전략:** 특전 수령이 목적이라면 해당 요일 **조조(1회차)** 예매를 추천합니다.\n"
             "- **요일 분산:** 특전이 필요 없다면 **주중 특전/주말 특전 시작일을 피한 일반 회차**로 이동하면 훨씬 여유롭습니다.\n"
-            "- **극장 분산:** 중심 상권 대형관 대신 권역 내 다른 KOBIS 등록 극장의 회차를 확인해 보세요."
+            "- **극장 분산:** 중심 상권 대형관 대신 권역 내 다른 등록 극장의 회차를 확인해 보세요."
         )
     elif congestion_score >= 45:
         st.warning("⚠️ **[보통 혼잡]** 예매는 가능하나 인기 시간대와 선착순 특전 수량은 조기 마감될 수 있습니다.")
@@ -368,6 +497,6 @@ else:
 
     with st.expander("📊 모델 성능 평가, 공식 극장 목록 및 학습 데이터 요약"):
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
-        st.write(f"- **KOBIS 공식 등록 극장 수({selected_region}):** `{num_theaters}개관`")
+        st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
         st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 주말·주중 특전 수요 가중치 보정")
         st.dataframe(movie_df[["date", "movie_name", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
