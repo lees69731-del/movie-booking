@@ -529,112 +529,70 @@ def train_model(df):
     return model, r2, mae
 
 st.title("🎬 주말·주중 영화 예매 실패 방지 & 극장별 혼잡도 예측 서비스")
-st.markdown("KOBIS 공식 오픈 API와 `Ridge` 회귀 모델에 **특전·단독/미상영 지점·응원상영 옵션**을 결합하여 좌석 매진 및 특전 소진 위험도를 예측합니다.")
+st.markdown("KOBIS 공식 오픈 API와 `Ridge` 회귀 모델에 **특전·단독/미상영 지점·응원상영·시간대 옵션**을 결합하여 좌석 매진 및 특전 소진 위험도를 예측합니다.")
 
-region_select_placeholder = st.sidebar.empty()
-brand_select_placeholder = st.sidebar.empty()
-theater_select_placeholder = st.sidebar.empty()
-custom_theater_placeholder = st.sidebar.empty()
-date_select_placeholder = st.sidebar.empty()
-
-selected_region = region_select_placeholder.selectbox(
-    "1. 권역 선택",
-    list(REGION_CODES.keys()),
-    key="selected_region_state"
-)
-area_codes = REGION_CODES[selected_region]
-
-with st.spinner(f"[{selected_region}] KOBIS 공식 API 데이터를 수집하고 모델을 학습 중입니다..."):
-    df, api_err = fetch_kobis_data(API_KEY, area_codes, days=21)
-
-recent_movies = (
-    df.sort_values(by=["date", "audience_count"], ascending=[False, False])["movie_name"].unique()
-    if not df.empty else []
-)
-
-def apply_exclusive_chain_to_states(movie_title: str):
-    chain = find_exclusive_chain(movie_title)
-    if chain in ["CGV", "메가박스", "롯데시네마"]:
-        st.session_state["selected_scope_state"] = f"{chain} 단독"
-        st.session_state["selected_brand_state"] = chain
-    else:
-        st.session_state["selected_scope_state"] = "전체 상영"
-
-def sync_with_movie():
-    current_movie = st.session_state.get("selected_movie_box", "")
-    manual_val = st.session_state.get("manual_movie_box", "").strip()
-    if manual_val:
-        current_movie = manual_val
-    apply_exclusive_chain_to_states(current_movie)
+if "pending_brand_sync" in st.session_state:
+    st.session_state["selected_brand_state"] = st.session_state.pop("pending_brand_sync")
 
 if "selected_brand_state" not in st.session_state:
     st.session_state["selected_brand_state"] = "전체"
 
-if "selected_scope_state" not in st.session_state:
-    init_movie = recent_movies[0] if len(recent_movies) > 0 else ""
-    init_chain = find_exclusive_chain(init_movie)
-    st.session_state["selected_scope_state"] = (
-        f"{init_chain} 단독" if init_chain in ["CGV", "메가박스", "롯데시네마"] else "전체 상영"
-    )
-    if init_chain in ["CGV", "메가박스", "롯데시네마"]:
-        st.session_state["selected_brand_state"] = init_chain
+with st.sidebar:
+    st.header("🔍 예매 조건 설정")
+    selected_region = st.selectbox("1. 권역 선택", list(REGION_CODES.keys()), key="selected_region_state")
+    area_codes = REGION_CODES[selected_region]
 
-if "custom_theaters" not in st.session_state:
-    st.session_state.custom_theaters = []
+    if "custom_theaters" not in st.session_state:
+        st.session_state.custom_theaters = []
 
-df_theaters = fetch_all_theaters(API_KEY, selected_region, area_codes).copy()
-if st.session_state.custom_theaters:
-    df_custom = pd.DataFrame(st.session_state.custom_theaters)
-    df_theaters = pd.concat([df_custom, df_theaters], ignore_index=True).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
+    df_theaters = fetch_all_theaters(API_KEY, selected_region, area_codes).copy()
+    if st.session_state.custom_theaters:
+        df_custom = pd.DataFrame(st.session_state.custom_theaters)
+        df_theaters = pd.concat([df_custom, df_theaters], ignore_index=True).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
 
-brand_options = ["전체", "CGV", "메가박스", "롯데시네마", "기타 상영관"]
-selected_brand = brand_select_placeholder.selectbox(
-    "1-1. 영화관 브랜드 선택",
-    brand_options,
-    key="selected_brand_state"
-)
+    brand_options = ["전체", "CGV", "메가박스", "롯데시네마", "기타 상영관"]
+    selected_brand = st.selectbox("1-1. 영화관 브랜드 선택", brand_options, key="selected_brand_state")
 
-if selected_brand != "전체":
-    filtered_theaters = df_theaters[df_theaters["brand"] == selected_brand].reset_index(drop=True)
-else:
-    filtered_theaters = df_theaters
+    if selected_brand != "전체":
+        filtered_theaters = df_theaters[df_theaters["brand"] == selected_brand].reset_index(drop=True)
+    else:
+        filtered_theaters = df_theaters
 
-if filtered_theaters.empty:
-    filtered_theaters = pd.DataFrame([{
-        "theater_name": f"{selected_brand} ({selected_region.split(' ')[0]})",
-        "region_code": area_codes[0],
-        "brand": selected_brand,
-        "capacity_weight": 1.0
-    }])
-
-theater_names = filtered_theaters["theater_name"].tolist()
-selected_theater = theater_select_placeholder.selectbox(
-    "2. 방문 예정 영화관 선택",
-    theater_names,
-    key=f"theater_select_{selected_brand}_{selected_region}"
-)
-
-with custom_theater_placeholder.expander("➕ 목록에 없는 영화관 직접 추가"):
-    custom_name = st.text_input("영화관 이름 입력", key="custom_theater_input")
-    if st.button("목록에 추가", key="add_custom_theater_btn") and custom_name.strip():
-        clean_name = custom_name.strip()
-        st.session_state.custom_theaters.append({
-            "theater_name": clean_name,
+    if filtered_theaters.empty:
+        filtered_theaters = pd.DataFrame([{
+            "theater_name": f"{selected_brand} ({selected_region.split(' ')[0]})",
             "region_code": area_codes[0],
-            "brand": detect_brand(clean_name),
-            "capacity_weight": 1.15
-        })
-        st.rerun()
+            "brand": selected_brand,
+            "capacity_weight": 1.0
+        }])
 
-today = datetime.now().date()
-days_ahead = (5 - today.weekday()) % 7
-default_sat = today + timedelta(days=days_ahead)
-target_date = date_select_placeholder.date_input(
-    "3. 관람 희망 날짜",
-    value=default_sat,
-    key="target_date_state"
-)
-is_weekend_selected = target_date.weekday() in [5, 6]
+    theater_names = filtered_theaters["theater_name"].tolist()
+    selected_theater = st.selectbox(
+        "2. 방문 예정 영화관 선택",
+        theater_names,
+        key=f"theater_select_{selected_brand}_{selected_region}"
+    )
+
+    with st.expander("➕ 목록에 없는 영화관 직접 추가"):
+        custom_name = st.text_input("영화관 이름 입력", key="custom_theater_input")
+        if st.button("목록에 추가", key="add_custom_theater_btn") and custom_name.strip():
+            clean_name = custom_name.strip()
+            st.session_state.custom_theaters.append({
+                "theater_name": clean_name,
+                "region_code": area_codes[0],
+                "brand": detect_brand(clean_name),
+                "capacity_weight": 1.15
+            })
+            st.rerun()
+
+    today = datetime.now().date()
+    days_ahead = (5 - today.weekday()) % 7
+    default_sat = today + timedelta(days=days_ahead)
+    target_date = st.date_input("3. 관람 희망 날짜", value=default_sat, key="target_date_state")
+    is_weekend_selected = target_date.weekday() in [5, 6]
+
+with st.spinner(f"[{selected_region}] KOBIS 공식 API 데이터를 수집하고 모델을 학습 중입니다..."):
+    df, api_err = fetch_kobis_data(API_KEY, area_codes, days=21)
 
 if df.empty:
     st.error("데이터를 불러오지 못했습니다. KOBIS API 키가 올바르게 입력되었는지 확인해주세요.")
@@ -642,7 +600,30 @@ if df.empty:
         st.warning(f"상세 응답/오류: {api_err}")
 else:
     model, r2, mae = train_model(df)
+
+    recent_movies = df.sort_values(by=["date", "audience_count"], ascending=[False, False])["movie_name"].unique()
     chain_options = ["전체 상영", "CGV 단독", "메가박스 단독", "롯데시네마 단독"]
+
+    def sync_with_movie():
+        current_movie = st.session_state.get("selected_movie_box", "")
+        manual_val = st.session_state.get("manual_movie_box", "").strip()
+        if manual_val:
+            current_movie = manual_val
+        chain = find_exclusive_chain(current_movie)
+        if chain in ["CGV", "메가박스", "롯데시네마"]:
+            st.session_state["selected_scope_state"] = f"{chain} 단독"
+            st.session_state["pending_brand_sync"] = chain
+        else:
+            st.session_state["selected_scope_state"] = "전체 상영"
+
+    if "selected_scope_state" not in st.session_state:
+        init_movie = recent_movies[0] if len(recent_movies) > 0 else ""
+        init_chain = find_exclusive_chain(init_movie)
+        st.session_state["selected_scope_state"] = (
+            f"{init_chain} 단독" if init_chain in ["CGV", "메가박스", "롯데시네마"] else "전체 상영"
+        )
+        if init_chain in ["CGV", "메가박스", "롯데시네마"] and st.session_state.get("selected_brand_state") == "전체":
+            st.session_state["selected_brand_state"] = init_chain
 
     selected_movie = st.selectbox(
         "4. 관람할 영화를 선택하세요",
@@ -665,29 +646,8 @@ else:
         st.session_state["last_auto_chain_movie"] = effective_movie_for_chain
         if detected_chain in ["CGV", "메가박스", "롯데시네마"]:
             st.session_state["selected_scope_state"] = f"{detected_chain} 단독"
-            st.session_state["selected_brand_state"] = detected_chain
-            selected_brand = brand_select_placeholder.selectbox(
-                "1-1. 영화관 브랜드 선택",
-                brand_options,
-                key="selected_brand_state"
-            )
-            if selected_brand != "전체":
-                filtered_theaters = df_theaters[df_theaters["brand"] == selected_brand].reset_index(drop=True)
-            else:
-                filtered_theaters = df_theaters
-            if filtered_theaters.empty:
-                filtered_theaters = pd.DataFrame([{
-                    "theater_name": f"{selected_brand} ({selected_region.split(' ')[0]})",
-                    "region_code": area_codes[0],
-                    "brand": selected_brand,
-                    "capacity_weight": 1.0
-                }])
-            theater_names = filtered_theaters["theater_name"].tolist()
-            selected_theater = theater_select_placeholder.selectbox(
-                "2. 방문 예정 영화관 선택",
-                theater_names,
-                key=f"theater_select_{selected_brand}_{selected_region}"
-            )
+            st.session_state["pending_brand_sync"] = detected_chain
+            st.rerun()
 
     selected_scope = st.selectbox(
         "상영 형태 (독점작 선택 시 브랜드·상영 형태 자동 전환 · 수동 변경 가능)",
@@ -695,7 +655,7 @@ else:
         key="selected_scope_state"
     )
 
-    col_opt1, col_opt2 = st.columns([2, 1])
+    col_opt1, col_opt2, col_opt3 = st.columns([2, 1.3, 1.1])
     with col_opt1:
         theater_status = st.radio(
             "선택 지점 상영·특전 운영 상태",
@@ -709,6 +669,18 @@ else:
             key=f"theater_status_{selected_theater}"
         )
     with col_opt2:
+        time_slot_pref = st.selectbox(
+            "관람 희망 시간대 성향 (※ 실제 상영 시각은 극장 시간표 확인)",
+            [
+                "오후·저녁 황금시간대",
+                "조조·오전 회차",
+                "심야·막차 회차"
+            ],
+            index=0,
+            key=f"time_slot_{selected_theater}"
+        )
+    with col_opt3:
+        st.write("")
         is_cheering_session = st.checkbox(
             "응원상영·싱어롱 특별 회차",
             value=False,
@@ -889,10 +861,22 @@ else:
     exclusive_bonus = 6 if (is_chain_matched and not is_no_screening) else 0
     cheering_bonus = 10 if (is_cheering_session and not is_no_screening) else 0
 
+    time_slot_delta = 0
+    if not is_no_screening:
+        if time_slot_pref == "오후·저녁 황금시간대":
+            time_slot_delta = 6
+        elif time_slot_pref == "조조·오전 회차":
+            time_slot_delta = -6
+        elif time_slot_pref == "심야·막차 회차":
+            time_slot_delta = -4
+
     if is_no_screening:
         congestion_score = 0
     else:
-        congestion_score = min(100, max(5, base_score + goods_bonus + exclusive_bonus + cheering_bonus))
+        congestion_score = min(
+            100,
+            max(5, base_score + goods_bonus + exclusive_bonus + cheering_bonus + time_slot_delta)
+        )
 
     st.divider()
     col1, col2, col3 = st.columns(3)
@@ -907,6 +891,10 @@ else:
         delta_parts.append(f"단독상영 +{exclusive_bonus}%")
     if cheering_bonus > 0:
         delta_parts.append(f"응원상영 +{cheering_bonus}%")
+    if not is_no_screening and time_slot_delta != 0:
+        sign = "+" if time_slot_delta > 0 else ""
+        delta_parts.append(f"{time_slot_pref.split(' ')[0]} {sign}{time_slot_delta}%")
+
     if is_no_screening:
         delta_text = "해당 지점 미상영"
     elif is_no_goods_branch:
@@ -918,11 +906,12 @@ else:
         "선택 극장 매진 위험도",
         "-" if is_no_screening else f"{congestion_score}%",
         delta=delta_text,
-        delta_color="inverse" if (goods_matched or exclusive_bonus > 0 or cheering_bonus > 0) else "off"
+        delta_color="inverse" if (goods_matched or exclusive_bonus > 0 or cheering_bonus > 0 or time_slot_delta > 0) else "off"
     )
 
     st.subheader(f"📍 [{selected_theater}] 예매 분석 및 실패 방지 가이드")
     st.progress(0.0 if is_no_screening else congestion_score / 100)
+    st.caption(f"🕒 선택한 시간대 성향: **{time_slot_pref}** (KOBIS API는 회차별 시작 시각을 제공하지 않으므로 정확한 상영 시각은 극장 시간표에서 확인해 주세요.)")
 
     if is_no_screening:
         st.error(
@@ -957,7 +946,7 @@ else:
             st.error(f"🚨 **[매진·특전 소진 위험 높음]** '{selected_theater}'에서 '{selected_movie}' 예매 실패 가능성이 높습니다.")
             st.info(
                 "💡 **예매 실패 방지 대안 추천**\n"
-                "- **시간대 전략:** 특전 수령이나 응원상영이 목적이라면 해당 요일 **조조(1회차)** 또는 추가 개설 회차를 노려보세요.\n"
+                "- **시간대 전략:** 특전 수령이나 응원상영이 목적이라면 해당 요일 **조조·오전 회차** 또는 추가 개설 회차를 노려보세요.\n"
                 "- **요일 분산:** 특전이 필요 없다면 **특전 지급 기간을 피한 일반 회차**로 이동하면 훨씬 여유롭습니다.\n"
                 "- **극장 분산:** 중심 상권 대형관 대신 권역 내 다른 등록 극장의 회차를 확인해 보세요."
             )
@@ -971,6 +960,6 @@ else:
         st.write(f"- **예측 기준:** `{data_source_note}`")
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
         st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
-        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 개봉일 주차·특전·단독/미상영 지점·응원상영 가중치 보정")
+        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 개봉일 주차·특전·단독/미상영 지점·응원상영·시간대 성향 가중치 보정")
         if not movie_df.empty:
             st.dataframe(movie_df[["date", "movie_name", "open_dt", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
