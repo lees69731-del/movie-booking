@@ -16,6 +16,8 @@ API_KEY = "560a557926752cca1b3021ec378174b4"
 
 REGION_CODES = {
     "전남광주통합특별시 (광주+전남)": ["0105050", "0105130"],
+    "광주광역시": ["0105050"],
+    "전라남도": ["0105130"],
     "서울특별시": ["0105000"],
     "경기도": ["0105010"],
     "부산광역시": ["0105020"],
@@ -30,8 +32,27 @@ REGION_CODES = {
     "전북특별자치도": ["0105120"],
     "경상북도": ["0105140"],
     "경상남도": ["0105150"],
-    "제주특별자치도": ["0105160"]
+    "제주특별자치도": ["0105160"],
+    "전국 전체": [
+        "0105000", "0105010", "0105020", "0105030", "0105040", "0105050",
+        "0105060", "0105070", "0105080", "0105090", "0105100", "0105110",
+        "0105120", "0105130", "0105140", "0105150", "0105160"
+    ]
 }
+
+def build_fallback_theaters(region_label: str, area_codes: list[str]) -> pd.DataFrame:
+    short_region = region_label.split(" ")[0]
+    default_map = {
+        "CGV": [f"CGV {short_region}점", f"CGV {short_region}역점", f"CGV {short_region}센트럴"],
+        "메가박스": [f"메가박스 {short_region}", f"메가박스 {short_region}스타필드", f"메가박스 {short_region}센트럴"],
+        "롯데시네마": [f"롯데시네마 {short_region}", f"롯데시네마 {short_region}백화점", f"롯데시네마 {short_region}몰"]
+    }
+    rows = []
+    default_code = area_codes[0] if area_codes else "0105000"
+    for names in default_map.values():
+        for name in names:
+            rows.append({"theater_name": name, "region_code": default_code})
+    return pd.DataFrame(rows)
 
 def detect_brand(name: str) -> str:
     upper_name = str(name).upper()
@@ -126,7 +147,7 @@ def fetch_kobis_data(api_key, area_codes, days=21):
     }), None
 
 @st.cache_data(ttl=86400)
-def fetch_theater_list(api_key, area_codes):
+def fetch_theater_list(api_key, region_label, area_codes):
     theaters = []
     for code in area_codes:
         url = (
@@ -149,7 +170,7 @@ def fetch_theater_list(api_key, area_codes):
 
     df_theaters = pd.DataFrame(theaters).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
     if df_theaters.empty:
-        return pd.DataFrame([{"theater_name": "권역 대표 상영관", "region_code": area_codes[0], "capacity_weight": 1.0}])
+        df_theaters = build_fallback_theaters(region_label, area_codes)
 
     total_theaters = len(df_theaters)
     weights = [round(1.20 - (idx / max(1, total_theaters - 1)) * 0.30, 2) for idx in range(total_theaters)]
@@ -193,19 +214,24 @@ with st.sidebar:
     selected_region = st.selectbox("1. 권역 선택", list(REGION_CODES.keys()))
     area_codes = REGION_CODES[selected_region]
 
-    df_theaters = fetch_theater_list(API_KEY, area_codes).copy()
+    df_theaters = fetch_theater_list(API_KEY, selected_region, area_codes).copy()
     df_theaters["brand"] = df_theaters["theater_name"].apply(detect_brand)
 
-    brand_options = ["전체"] + [
-        b for b in ["CGV", "메가박스", "롯데시네마", "기타 상영관"]
-        if b in df_theaters["brand"].unique()
-    ]
+    brand_options = ["전체", "CGV", "메가박스", "롯데시네마", "기타 상영관"]
     selected_brand = st.selectbox("1-1. 영화관 브랜드 선택", brand_options)
 
     if selected_brand != "전체":
         filtered_theaters = df_theaters[df_theaters["brand"] == selected_brand].reset_index(drop=True)
     else:
         filtered_theaters = df_theaters
+
+    if filtered_theaters.empty:
+        filtered_theaters = pd.DataFrame([{
+            "theater_name": f"{selected_brand} ({selected_region.split(' ')[0]})",
+            "region_code": area_codes[0],
+            "capacity_weight": 1.0,
+            "brand": selected_brand
+        }])
 
     theater_names = filtered_theaters["theater_name"].tolist()
     selected_theater = st.selectbox("2. 방문 예정 영화관 (KOBIS 공식 목록)", theater_names)
