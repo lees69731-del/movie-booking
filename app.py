@@ -37,6 +37,7 @@ REGION_CODES = {
 def fetch_kobis_data(api_key, area_codes, days=21):
     data_list = []
     last_error = None
+
     for i in range(1, days + 1):
         target_date = datetime.now() - timedelta(days=i)
         date_str = target_date.strftime("%Y%m%d")
@@ -44,6 +45,7 @@ def fetch_kobis_data(api_key, area_codes, days=21):
         is_sat = 1 if weekday == 5 else 0
         is_sun = 1 if weekday == 6 else 0
 
+        day_items = []
         for code in area_codes:
             url = (
                 f"https://kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/"
@@ -60,7 +62,7 @@ def fetch_kobis_data(api_key, area_codes, days=21):
                         continue
                     box_list = payload.get("boxOfficeResult", {}).get("dailyBoxOfficeList", [])
                     for item in box_list:
-                        data_list.append({
+                        day_items.append({
                             "date": date_str,
                             "movie_name": item.get("movieNm"),
                             "screen_count": int(item.get("scrnCnt", 0)),
@@ -74,6 +76,35 @@ def fetch_kobis_data(api_key, area_codes, days=21):
             except Exception as e:
                 last_error = str(e)
                 continue
+
+        # 권역별 데이터가 비어 있으면 전국 일별 박스오피스로 대체 수집
+        if not day_items:
+            fallback_url = (
+                f"https://kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/"
+                f"searchDailyBoxOfficeList.json?key={api_key}&targetDt={date_str}"
+            )
+            try:
+                res = requests.get(fallback_url, timeout=8)
+                if res.status_code == 200:
+                    payload = res.json()
+                    if "faultInfo" in payload:
+                        last_error = payload["faultInfo"].get("message", str(payload["faultInfo"]))
+                    else:
+                        box_list = payload.get("boxOfficeResult", {}).get("dailyBoxOfficeList", [])
+                        for item in box_list:
+                            day_items.append({
+                                "date": date_str,
+                                "movie_name": item.get("movieNm"),
+                                "screen_count": int(item.get("scrnCnt", 0)),
+                                "show_count": int(item.get("showCnt", 0)),
+                                "is_saturday": is_sat,
+                                "is_sunday": is_sun,
+                                "audience_count": int(item.get("audiCnt", 0))
+                            })
+            except Exception as e:
+                last_error = str(e)
+
+        data_list.extend(day_items)
 
     df_raw = pd.DataFrame(data_list)
     if df_raw.empty:
