@@ -50,6 +50,53 @@ EXCLUSIVE_CHAINS = {
     "보이는 여고생": "롯데시네마",
 }
 
+NO_SCREENING_THEATERS_BY_MOVIE = {
+    "뱅드림 프리마": {
+        "광주독립영화관",
+        "광주극장",
+        "국립아시아문화전당 극장3",
+        "순천시네마",
+        "여수작은영화관",
+        "해남시네마",
+        "고흥작은영화관",
+    },
+    "프리마 오로라": {
+        "광주독립영화관",
+        "광주극장",
+        "국립아시아문화전당 극장3",
+        "순천시네마",
+        "여수작은영화관",
+        "해남시네마",
+        "고흥작은영화관",
+    },
+    "뱅드림! 아베 무지카 프리마 오로라": {
+        "광주독립영화관",
+        "광주극장",
+        "국립아시아문화전당 극장3",
+        "순천시네마",
+        "여수작은영화관",
+        "해남시네마",
+        "고흥작은영화관",
+    },
+    "영화 BanG Dream! Ave Mujica prima aurora": {
+        "광주독립영화관",
+        "광주극장",
+        "국립아시아문화전당 극장3",
+        "순천시네마",
+        "여수작은영화관",
+        "해남시네마",
+        "고흥작은영화관",
+    },
+    "발푸르기스의 회천": {
+        "광주극장",
+        "광주독립영화관",
+    },
+    "극장판 마법소녀 마도카☆마기카 <발푸르기스의 회천>": {
+        "광주극장",
+        "광주독립영화관",
+    },
+}
+
 REGION_CODES = {
     "전남광주통합특별시 (광주+전남)": ["0105050", "0105130"],
     "광주광역시": ["0105050"],
@@ -303,6 +350,42 @@ def find_exclusive_chain(movie_title: str) -> str | None:
         if norm_reg and (norm_reg in norm_input or norm_input in norm_reg):
             return chain_name
     return None
+
+def find_blocked_theaters(movie_title: str) -> set[str]:
+    clean_title = str(movie_title).strip()
+    if not clean_title:
+        return set()
+    if clean_title in NO_SCREENING_THEATERS_BY_MOVIE:
+        return set(NO_SCREENING_THEATERS_BY_MOVIE[clean_title])
+
+    norm_input = normalize_title(clean_title)
+    if not norm_input:
+        return set()
+
+    matched = set()
+    for registered_title, blocked_set in NO_SCREENING_THEATERS_BY_MOVIE.items():
+        norm_reg = normalize_title(registered_title)
+        if norm_reg and (norm_reg in norm_input or norm_input in norm_reg):
+            matched.update(blocked_set)
+    return matched
+
+def get_alternative_theaters(
+    theaters_df: pd.DataFrame,
+    current_theater: str,
+    preferred_brand: str | None = None,
+    limit: int = 4
+) -> list[str]:
+    if theaters_df.empty:
+        return []
+
+    candidates = theaters_df[theaters_df["theater_name"] != current_theater].copy()
+    if preferred_brand:
+        brand_matched = candidates[candidates["brand"] == preferred_brand]
+        if not brand_matched.empty:
+            candidates = brand_matched
+
+    candidates = candidates.sort_values(by="capacity_weight", ascending=False)
+    return candidates["theater_name"].head(limit).tolist()
 
 def find_manual_open_date(movie_title: str) -> str:
     clean_title = str(movie_title).strip()
@@ -655,6 +738,19 @@ else:
         key="selected_scope_state"
     )
 
+    status_key = f"theater_status_{selected_theater}"
+    pending_status_key = f"pending_status_{selected_theater}"
+    if pending_status_key in st.session_state:
+        st.session_state[status_key] = st.session_state.pop(pending_status_key)
+
+    sync_pair = f"{selected_movie}__{selected_theater}"
+    if st.session_state.get("last_auto_status_pair") != sync_pair:
+        st.session_state["last_auto_status_pair"] = sync_pair
+        blocked_theaters = find_blocked_theaters(selected_movie)
+        if selected_theater in blocked_theaters:
+            st.session_state[pending_status_key] = "해당 지점 상영 안 함 (미상영/회차 없음)"
+            st.rerun()
+
     col_opt1, col_opt2, col_opt3 = st.columns([2, 1.3, 1.1])
     with col_opt1:
         theater_status = st.radio(
@@ -666,7 +762,7 @@ else:
             ],
             index=0,
             horizontal=True,
-            key=f"theater_status_{selected_theater}"
+            key=status_key
         )
     with col_opt2:
         time_slot_pref = st.selectbox(
@@ -711,11 +807,19 @@ else:
         and effective_brand == active_exclusive_brand
     )
 
+    alt_theaters = get_alternative_theaters(
+        df_theaters,
+        current_theater=selected_theater,
+        preferred_brand=active_exclusive_brand,
+        limit=4
+    )
+    alt_text = ", ".join(alt_theaters) if alt_theaters else "권역 내 다른 지점"
+
     if is_chain_mismatch:
         st.warning(
             f"⚠️ **[{active_exclusive_brand} 단독 상영작 알림]** '{selected_movie}'은(는) **{active_exclusive_brand}** 단독 상영으로 설정되어 있어, "
             f"선택하신 **{selected_theater}**({effective_brand})에서는 상영하지 않거나 예매가 불가할 수 있습니다. "
-            f"**{active_exclusive_brand}** 지점으로 변경해 확인해 보세요."
+            f"**{active_exclusive_brand}** 지점으로 변경해 확인해 보세요. (권역 내 추천 지점: **{alt_text}**)"
         )
     elif is_chain_matched:
         st.info(f"🎟️ **[{active_exclusive_brand} 단독 상영작]** 해당 체인 지점으로 관람 및 특전 수요가 집중될 수 있습니다.")
@@ -723,7 +827,7 @@ else:
     if is_no_screening:
         st.error(
             f"🚫 **[해당 지점 상영 안 함]** '{selected_movie}'은(는) 선택한 **{selected_theater}**({effective_brand})에 상영 편성이 없을 수 있습니다. "
-            f"실제 상영 시간표를 확인하거나 다른 지점·브랜드로 이동해 보세요."
+            f"권역 내 대안 지점(**{alt_text}**)의 시간표를 확인해 보세요."
         )
     elif is_no_goods_branch:
         st.warning(
@@ -916,11 +1020,11 @@ else:
     if is_no_screening:
         st.error(
             f"🚫 **[상영 안 함]** '{selected_theater}'에서는 '{selected_movie}' 상영 회차가 없거나 편성되지 않았을 수 있습니다. "
-            f"다른 지점이나 다른 브랜드를 선택해 시간표를 먼저 확인해 보세요."
+            f"권역 내 대안 지점(**{alt_text}**)을 확인해 보세요."
         )
     else:
         if is_chain_mismatch:
-            st.caption(f"※ {active_exclusive_brand} 단독 상영 기준으로 안내되고 있으므로, 현재 선택한 {selected_theater}({effective_brand})의 실제 예매 가능 여부를 먼저 확인해 주세요.")
+            st.caption(f"※ {active_exclusive_brand} 단독 상영 기준으로 안내되고 있으므로, 권역 내 **{alt_text}** 등 해당 체인 지점의 시간표를 먼저 확인해 주세요.")
 
         if is_no_goods_branch:
             st.info("📦 **특전 미지급 지점 선택됨:** 특전 수령 집중 보정은 적용되지 않았습니다. 굿즈 수령이 목적이라면 특전 지급 지점을 확인해 주세요.")
@@ -945,10 +1049,10 @@ else:
         if congestion_score >= 75:
             st.error(f"🚨 **[매진·특전 소진 위험 높음]** '{selected_theater}'에서 '{selected_movie}' 예매 실패 가능성이 높습니다.")
             st.info(
-                "💡 **예매 실패 방지 대안 추천**\n"
-                "- **시간대 전략:** 특전 수령이나 응원상영이 목적이라면 해당 요일 **조조·오전 회차** 또는 추가 개설 회차를 노려보세요.\n"
-                "- **요일 분산:** 특전이 필요 없다면 **특전 지급 기간을 피한 일반 회차**로 이동하면 훨씬 여유롭습니다.\n"
-                "- **극장 분산:** 중심 상권 대형관 대신 권역 내 다른 등록 극장의 회차를 확인해 보세요."
+                f"💡 **예매 실패 방지 대안 추천**\n"
+                f"- **시간대 전략:** 특전 수령이나 응원상영이 목적이라면 해당 요일 **조조·오전 회차** 또는 추가 개설 회차를 노려보세요.\n"
+                f"- **요일 분산:** 특전이 필요 없다면 **특전 지급 기간을 피한 일반 회차**로 이동하면 훨씬 여유롭습니다.\n"
+                f"- **극장 분산:** **{alt_text}** 등 권역 내 다른 지점의 회차와 특전 잔여 현황도 함께 비교해 보세요."
             )
         elif congestion_score >= 45:
             st.warning("⚠️ **[보통 혼잡]** 예매는 가능하나 인기 시간대와 선착순 특전 수량은 조기 마감될 수 있습니다.")
