@@ -1,3 +1,4 @@
+import re
 import streamlit as st
 import requests
 import pandas as pd
@@ -279,14 +280,24 @@ ALL_REGIONAL_THEATERS = {
     }
 }
 
+def normalize_title(title: str) -> str:
+    cleaned = re.sub(r"[^0-9a-zA-Z가-힣]", "", str(title).lower())
+    return cleaned
+
 def find_exclusive_chain(movie_title: str) -> str | None:
     clean_title = str(movie_title).strip()
     if not clean_title:
         return None
     if clean_title in EXCLUSIVE_CHAINS:
         return EXCLUSIVE_CHAINS[clean_title]
+
+    norm_input = normalize_title(clean_title)
+    if not norm_input:
+        return None
+
     for registered_title, chain_name in EXCLUSIVE_CHAINS.items():
-        if registered_title in clean_title or clean_title in registered_title:
+        norm_reg = normalize_title(registered_title)
+        if norm_reg and (norm_reg in norm_input or norm_input in norm_reg):
             return chain_name
     return None
 
@@ -296,8 +307,14 @@ def find_manual_open_date(movie_title: str) -> str:
         return ""
     if clean_title in MANUAL_OPEN_DATES:
         return MANUAL_OPEN_DATES[clean_title].strip()
+
+    norm_input = normalize_title(clean_title)
+    if not norm_input:
+        return ""
+
     for registered_title, dt_str in MANUAL_OPEN_DATES.items():
-        if registered_title in clean_title or clean_title in registered_title:
+        norm_reg = normalize_title(registered_title)
+        if norm_reg and (norm_reg in norm_input or norm_input in norm_reg):
             return str(dt_str).strip()
     return ""
 
@@ -580,19 +597,34 @@ else:
 
     preset_chain = find_exclusive_chain(selected_movie)
     chain_options = ["전체 상영", "CGV 단독", "메가박스 단독", "롯데시네마 단독"]
-    default_chain_idx = 0
+
+    target_scope_label = "전체 상영"
     if preset_chain == "CGV":
-        default_chain_idx = 1
+        target_scope_label = "CGV 단독"
     elif preset_chain == "메가박스":
-        default_chain_idx = 2
+        target_scope_label = "메가박스 단독"
     elif preset_chain == "롯데시네마":
-        default_chain_idx = 3
+        target_scope_label = "롯데시네마 단독"
+
+    scope_state_key = "selected_scope_state"
+    last_movie_key = "last_movie_for_scope"
+    last_preset_key = "last_preset_for_scope"
+
+    if (
+        st.session_state.get(last_movie_key) != selected_movie
+        or st.session_state.get(last_preset_key) != preset_chain
+    ):
+        st.session_state[last_movie_key] = selected_movie
+        st.session_state[last_preset_key] = preset_chain
+        st.session_state[scope_state_key] = target_scope_label
+
+    if scope_state_key not in st.session_state:
+        st.session_state[scope_state_key] = target_scope_label
 
     selected_scope = st.selectbox(
-        "상영 형태 (등록작 자동 반영 · 미등록 독점작 직접 선택 가능)",
+        "상영 형태 (독점작 선택 시 자동 전환 · 수동 변경 가능)",
         chain_options,
-        index=default_chain_idx,
-        key=f"scope_{selected_movie}"
+        key=scope_state_key
     )
 
     active_exclusive_brand = None
