@@ -502,38 +502,7 @@ with st.sidebar:
     days_ahead = (5 - today.weekday()) % 7
     default_sat = today + timedelta(days=days_ahead)
     target_date = st.date_input("3. 관람 희망 날짜", value=default_sat)
-
     is_weekend_selected = target_date.weekday() in [5, 6]
-
-    st.divider()
-    st.subheader("🎁 특전(굿즈) 옵션")
-
-    if is_weekend_selected:
-        schedule_options = [
-            "없음 (일반 관람)",
-            "주말 특전 (토·일 한정)",
-            "주중 + 주말 상시 특전"
-        ]
-    else:
-        schedule_options = [
-            "없음 (일반 관람)",
-            "주중 특전 (월~금 한정)",
-            "주중 + 주말 상시 특전"
-        ]
-
-    goods_schedule = st.radio(
-        "특전 지급 시기 선택",
-        schedule_options,
-        index=1
-    )
-    has_goods = goods_schedule != "없음 (일반 관람)"
-
-    week_options = [f"{w}주차 특전" for w in range(1, 9)]
-    goods_type = st.selectbox(
-        "주차별 특전 선택",
-        week_options,
-        disabled=not has_goods
-    )
 
 with st.spinner(f"[{selected_region}] KOBIS 공식 API 데이터를 수집하고 모델을 학습 중입니다..."):
     df, api_err = fetch_kobis_data(API_KEY, area_codes, days=21)
@@ -554,31 +523,66 @@ else:
 
     movie_df = df[df["movie_name"] == selected_movie].sort_values(by="date", ascending=False)
 
+    auto_week = 1
+    auto_week_msg = None
+
     if not movie_df.empty:
         latest_row = movie_df.iloc[0]
         feat_screen = latest_row["screen_count"]
         feat_show = latest_row["show_count"]
         data_source_note = "KOBIS 최근 박스오피스 이력 기반"
-    else:
-        latest_row = None
-        feat_screen = int(round(df["screen_count"].median()))
-        feat_show = int(round(df["show_count"].median()))
-        data_source_note = "직접 입력 영화 (권역 중앙값 기준 추정)"
 
-    auto_week_msg = None
-    if latest_row is not None:
         open_dt_str = str(latest_row.get("open_dt", "")).strip()
         if len(open_dt_str) == 8 and open_dt_str.isdigit():
             open_date_obj = datetime.strptime(open_dt_str, "%Y%m%d").date()
             diff_days = (target_date - open_date_obj).days
             if diff_days < 0:
+                auto_week = 1
                 auto_week_msg = f"개봉일({open_date_obj}) 이전 날짜입니다."
             else:
-                calc_week = min(8, (diff_days // 7) + 1)
-                auto_week_msg = f"개봉일({open_date_obj}) 기준 관람일 {diff_days + 1}일차 → 약 {calc_week}주차 구간"
+                auto_week = min(8, (diff_days // 7) + 1)
+                auto_week_msg = f"개봉일({open_date_obj}) 기준 관람일 {diff_days + 1}일차 → {auto_week}주차 자동 반영"
+    else:
+        feat_screen = int(round(df["screen_count"].median()))
+        feat_show = int(round(df["show_count"].median()))
+        data_source_note = "직접 입력 영화 (권역 중앙값 기준 추정)"
 
     if auto_week_msg:
-        st.caption(f"📅 {auto_week_msg} (실제 특전 주차·시작일은 영화·극장별 공지 기준)")
+        st.caption(f"📅 {auto_week_msg}")
+
+    with st.sidebar:
+        st.divider()
+        st.subheader("🎁 특전(굿즈) 옵션")
+
+        if is_weekend_selected:
+            schedule_options = [
+                "없음 (일반 관람)",
+                "주말 특전 (토·일 한정)",
+                "주중 + 주말 상시 특전"
+            ]
+        else:
+            schedule_options = [
+                "없음 (일반 관람)",
+                "주중 특전 (월~금 한정)",
+                "주중 + 주말 상시 특전"
+            ]
+
+        goods_schedule = st.radio(
+            "특전 지급 시기 선택",
+            schedule_options,
+            index=1,
+            key=f"sched_radio_{'wknd' if is_weekend_selected else 'wkdy'}"
+        )
+        has_goods = goods_schedule != "없음 (일반 관람)"
+
+        week_options = [f"{w}주차 특전" for w in range(1, 9)]
+        goods_type = st.selectbox(
+            "주차별 특전 선택",
+            week_options,
+            index=auto_week - 1,
+            disabled=not has_goods,
+            key=f"week_select_{selected_movie}_{target_date}_{auto_week}"
+        )
 
     weekday = target_date.weekday()
     is_weekend_day = weekday in [5, 6]
@@ -657,6 +661,6 @@ else:
         st.write(f"- **예측 기준:** `{data_source_note}`")
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
         st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
-        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 날짜 연동 특전 가중치 보정")
+        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 개봉일 연동 주차·특전 가중치 보정")
         if not movie_df.empty:
             st.dataframe(movie_df[["date", "movie_name", "open_dt", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
