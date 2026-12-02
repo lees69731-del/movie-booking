@@ -603,20 +603,23 @@ else:
     elif selected_scope == "롯데시네마 단독":
         active_exclusive_brand = "롯데시네마"
 
+    theater_row = filtered_theaters[filtered_theaters["theater_name"] == selected_theater].iloc[0]
+    theater_brand = str(theater_row.get("brand") or detect_brand(selected_theater))
+    effective_brand = selected_brand if selected_brand != "전체" else theater_brand
+
     is_chain_mismatch = (
         active_exclusive_brand is not None
-        and selected_brand != "전체"
-        and selected_brand != active_exclusive_brand
+        and effective_brand != active_exclusive_brand
     )
     is_chain_matched = (
         active_exclusive_brand is not None
-        and selected_brand == active_exclusive_brand
+        and effective_brand == active_exclusive_brand
     )
 
     if is_chain_mismatch:
         st.warning(
             f"⚠️ **[{active_exclusive_brand} 단독 상영작 알림]** '{selected_movie}'은(는) **{active_exclusive_brand}** 단독 상영으로 설정되어 있어, "
-            f"선택하신 **{selected_brand}**({selected_theater})에서는 상영하지 않거나 예매가 불가할 수 있습니다. "
+            f"선택하신 **{selected_theater}**({effective_brand})에서는 상영하지 않거나 예매가 불가할 수 있습니다. "
             f"**{active_exclusive_brand}** 지점으로 변경해 확인해 보세요."
         )
     elif is_chain_matched:
@@ -681,6 +684,7 @@ else:
             schedule_options = [
                 "없음 (일반 관람)",
                 "주말 특전 (토·일 한정)",
+                "주중 시작 잔여 특전 (주중~주말 연계)",
                 "주중 + 주말 상시 특전"
             ]
         else:
@@ -694,7 +698,7 @@ else:
             "특전 지급 시기 선택",
             schedule_options,
             index=1,
-            key=f"sched_radio_{'wknd' if is_weekend_selected else 'wkdy'}"
+            key=f"sched_radio_{target_date.isoformat()}"
         )
         has_goods = goods_schedule != "없음 (일반 관람)"
 
@@ -721,7 +725,6 @@ else:
 
     pred_region_audience = max(0, int(round(model.predict(input_df)[0])))
 
-    theater_row = filtered_theaters[filtered_theaters["theater_name"] == selected_theater].iloc[0]
     theater_weight = float(theater_row["capacity_weight"])
     num_theaters = max(1, len(df_theaters))
 
@@ -740,6 +743,8 @@ else:
                 week_num = w
                 break
         raw_bonus = max(4, 24 - week_num * 2)
+        if goods_schedule == "주중 시작 잔여 특전 (주중~주말 연계)":
+            raw_bonus = max(2, raw_bonus - 4)
         goods_matched = True
         goods_bonus = raw_bonus
 
@@ -770,7 +775,7 @@ else:
     st.progress(congestion_score / 100)
 
     if is_chain_mismatch:
-        st.caption(f"※ {active_exclusive_brand} 단독 상영 기준으로 안내되고 있으므로, 현재 선택한 {selected_brand} 지점의 실제 예매 가능 여부를 먼저 확인해 주세요.")
+        st.caption(f"※ {active_exclusive_brand} 단독 상영 기준으로 안내되고 있으므로, 현재 선택한 {selected_theater}({effective_brand})의 실제 예매 가능 여부를 먼저 확인해 주세요.")
 
     if goods_matched:
         if is_pre_release:
