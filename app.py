@@ -184,8 +184,21 @@ with st.sidebar:
     selected_region = st.selectbox("1. 권역 선택", list(REGION_CODES.keys()))
     area_codes = REGION_CODES[selected_region]
 
-    df_theaters = fetch_theater_list(API_KEY, area_codes)
-    theater_names = df_theaters["theater_name"].tolist()
+    df_theaters = fetch_theater_list(API_KEY, area_codes).copy()
+    df_theaters["brand"] = df_theaters["theater_name"].apply(detect_brand)
+
+    brand_options = ["전체"] + [
+        b for b in ["CGV", "메가박스", "롯데시네마", "기타 상영관"]
+        if b in df_theaters["brand"].unique()
+    ]
+    selected_brand = st.selectbox("1-1. 영화관 브랜드 선택", brand_options)
+
+    if selected_brand != "전체":
+        filtered_theaters = df_theaters[df_theaters["brand"] == selected_brand].reset_index(drop=True)
+    else:
+        filtered_theaters = df_theaters
+
+    theater_names = filtered_theaters["theater_name"].tolist()
     selected_theater = st.selectbox("2. 방문 예정 영화관 (KOBIS 공식 목록)", theater_names)
 
     today = datetime.now().date()
