@@ -211,6 +211,19 @@ st.markdown("""
 
 API_KEY = "560a557926752cca1b3021ec378174b4"
 
+# 지점별 체감 규모 가중치 보정 (상권·규모 특성 반영)
+THEATER_CAPACITY_OVERRIDES = {
+    "메가박스 전대(광주)": 0.85,
+    "CGV 광주용봉": 1.22,
+    "메가박스 광주하남": 1.18,
+    "롯데시네마 수완": 1.15,
+    "CGV 광주충장로": 0.95,
+    "롯데시네마 충장로": 0.92,
+    "광주독립영화관": 0.75,
+    "광주극장": 0.72,
+    "국립아시아문화전당 극장3": 0.75,
+}
+
 MANUAL_OPEN_DATES = {
     "극장판 래브라도: 망고축제를 지켜라": "20261003",
     "파리스 그린이 밝는 날에": "20261014",
@@ -600,6 +613,22 @@ def find_manual_open_date(movie_title: str) -> str:
             return parse_yyyymmdd(dt_str)
     return ""
 
+def apply_capacity_weights(df_t: pd.DataFrame) -> pd.DataFrame:
+    df_out = df_t.drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
+    total = len(df_out)
+    base_weights = [
+        round(1.18 - (idx / max(1, total - 1)) * 0.28, 2) for idx in range(total)
+    ]
+    weights = []
+    for idx, row in df_out.iterrows():
+        t_name = str(row["theater_name"])
+        if t_name in THEATER_CAPACITY_OVERRIDES:
+            weights.append(float(THEATER_CAPACITY_OVERRIDES[t_name]))
+        else:
+            weights.append(base_weights[idx])
+    df_out["capacity_weight"] = weights
+    return df_out
+
 def build_catalog_theaters(region_label: str, area_codes: list[str]) -> pd.DataFrame:
     default_code = area_codes[0] if area_codes else "0105000"
     rows = []
@@ -630,12 +659,7 @@ def build_catalog_theaters(region_label: str, area_codes: list[str]) -> pd.DataF
                 "brand": brand
             })
 
-    df_t = pd.DataFrame(rows).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
-    total = len(df_t)
-    df_t["capacity_weight"] = [
-        round(1.25 - (idx / max(1, total - 1)) * 0.35, 2) for idx in range(total)
-    ]
-    return df_t
+    return apply_capacity_weights(pd.DataFrame(rows))
 
 def detect_brand(name: str) -> str:
     upper_name = str(name).upper()
@@ -826,12 +850,7 @@ def fetch_all_theaters(api_key, region_label, area_codes):
     if api_rows:
         df_api = pd.DataFrame(api_rows).drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
         merged = pd.concat([catalog_df[["theater_name", "region_code", "brand"]], df_api], ignore_index=True)
-        merged = merged.drop_duplicates(subset=["theater_name"]).reset_index(drop=True)
-        total = len(merged)
-        merged["capacity_weight"] = [
-            round(1.25 - (idx / max(1, total - 1)) * 0.35, 2) for idx in range(total)
-        ]
-        return merged
+        return apply_capacity_weights(merged)
 
     return catalog_df
 
@@ -870,7 +889,7 @@ st.markdown("""
     <div class="hero-badge">KOBIS BOX OFFICE & MOVIE CATALOG × RIDGE REGRESSION</div>
     <div class="hero-title">🎬 주말·주중 영화 예매 실패 방지 & 극장별 혼잡도 예측</div>
     <div class="hero-sub">
-        권역별 박스오피스 예측 모델과 <b>KOBIS 최신 개봉·예정작 목록</b>에 <b>특전·단독/미상영 지점·권역 차등 응원상영·시간대 성향</b>을 결합해 좌석 매진과 헛걸음 위험을 사전에 진단합니다.
+        권역별 박스오피스 예측 모델과 <b>KOBIS 최신 개봉·예정작 목록</b>에 <b>지점 체감 가중치·특전·단독/미상영 지점·권역 차등 응원상영·시간대 성향</b>을 결합해 좌석 매진과 헛걸음 위험을 사전에 진단합니다.
     </div>
 </div>
 """, unsafe_allow_html=True)
@@ -925,7 +944,7 @@ with st.sidebar:
                 "theater_name": clean_name,
                 "region_code": area_codes[0],
                 "brand": detect_brand(clean_name),
-                "capacity_weight": 1.15
+                "capacity_weight": 1.0
             })
             st.rerun()
 
@@ -1217,6 +1236,7 @@ else:
     pred_region_audience = max(0, int(round(model.predict(input_df)[0])))
 
     theater_weight = float(theater_row["capacity_weight"])
+    is_custom_weighted = selected_theater in THEATER_CAPACITY_OVERRIDES
     num_theaters = max(1, len(df_theaters))
 
     show_cnt = max(1, feat_show)
@@ -1306,6 +1326,7 @@ else:
 
     chips_html = "".join(chips)
     theater_aud_display = "0명" if is_no_screening else f"{estimated_theater_audience:,}명"
+    weight_note = "지점 체감 보정" if is_custom_weighted else "권역 기본 배분"
 
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -1321,7 +1342,7 @@ else:
         <div class="kpi-card">
             <div class="kpi-label">🏢 {html.escape(selected_theater)} 예상 방문</div>
             <div class="kpi-value">{theater_aud_display}</div>
-            <div class="kpi-sub">권역 {num_theaters}개관 중 지점 가중치 ×{theater_weight:.2f}</div>
+            <div class="kpi-sub">권역 {num_theaters}개관 · 가중치 ×{theater_weight:.2f} ({weight_note})</div>
         </div>
         """, unsafe_allow_html=True)
     with c3:
@@ -1341,7 +1362,7 @@ else:
             <div class="gauge-fill" style="width: {0 if is_no_screening else congestion_score}%; background: {bar_color};"></div>
         </div>
         <div style="font-size: 0.82rem; color: #64748b;">
-            🕒 선택한 시간대 성향: <b>{html.escape(time_slot_pref)}</b> · 정확한 회차 시각과 잔여 좌석은 각 극장 앱 시간표에서 확인해 주세요.
+            🕒 선택한 시간대 성향: <b>{html.escape(time_slot_pref)}</b> · 지점 가중치: <b>×{theater_weight:.2f}</b> ({html.escape(weight_note)}) · 정확한 회차 시각과 잔여 좌석은 각 극장 앱 시간표에서 확인해 주세요.
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -1401,7 +1422,7 @@ else:
     with st.expander("📊 모델 성능 평가, 공식 극장 목록 및 학습 데이터 요약"):
         st.write(f"- **예측 기준:** `{data_source_note}`")
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
-        st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관` / **자동 수집 영화 수:** `{len(recent_movies)}편`")
-        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + KOBIS 영화목록(`searchMovieList`)·개봉일 주차·특전·단독/미상영 지점·권역별 응원상영·시간대 성향 가중치 보정")
+        st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관` / **자동 수집 영화 수:** `{len(recent_movies)}편` / **선택 지점 가중치:** `×{theater_weight:.2f}`")
+        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + KOBIS 영화목록(`searchMovieList`)·지점 체감 가중치·개봉일 주차·특전·단독/미상영 지점·권역별 응원상영·시간대 성향 가중치 보정")
         if not movie_df.empty:
             st.dataframe(movie_df[["date", "movie_name", "open_dt", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
