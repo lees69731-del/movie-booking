@@ -732,6 +732,63 @@ def fetch_kobis_data(api_key, area_codes, days=21):
         "audience_count": "sum"
     }), None
 
+@st.cache_data(ttl=3600)
+def fetch_kobis_movie_catalog(api_key):
+    """박스오피스 10위권 외 상영작 및 개봉 예정작을 KOBIS 영화목록 API에서 자동 수집"""
+    today = datetime.now().date()
+    start_bound = today - timedelta(days=45)
+    end_bound = today + timedelta(days=45)
+
+    years = sorted({start_bound.year, end_bound.year})
+    catalog_items = []
+
+    for yr in years:
+        for page in range(1, 5):
+            url = (
+                f"https://kobis.or.kr/kobisopenapi/webservice/rest/movie/"
+                f"searchMovieList.json?key={api_key}&openStartDt={yr}&openEndDt={yr}&curPage={page}&itemPerPage=100"
+            )
+            try:
+                res = requests.get(url, timeout=8)
+                if res.status_code != 200:
+                    break
+                m_list = res.json().get("movieListResult", {}).get("movieList", [])
+                if not m_list:
+                    break
+
+                for m in m_list:
+                    name = str(m.get("movieNm", "")).strip()
+                    open_dt = parse_yyyymmdd(m.get("openDt", ""))
+                    genre = str(m.get("genreAlt", ""))
+                    prdt_stat = str(m.get("prdtStatNm", ""))
+
+                    if not name or not open_dt or "성인물" in genre or "에로" in genre:
+                        continue
+                    if prdt_stat not in ["개봉", "개봉예정"]:
+                        continue
+
+                    try:
+                        dt_obj = datetime.strptime(open_dt, "%Y%m%d").date()
+                    except ValueError:
+                        continue
+
+                    if start_bound <= dt_obj <= end_bound:
+                        catalog_items.append({
+                            "movie_name": name,
+                            "open_dt": open_dt,
+                            "prdt_stat": prdt_stat
+                        })
+            except Exception:
+                break
+
+    if not catalog_items:
+        return pd.DataFrame(columns=["movie_name", "open_dt", "prdt_stat"])
+
+    df_cat = pd.DataFrame(catalog_items).drop_duplicates(subset=["movie_name"]).sort_values(
+        by="open_dt", ascending=False
+    ).reset_index(drop=True)
+    return df_cat
+
 @st.cache_data(ttl=86400)
 def fetch_all_theaters(api_key, region_label, area_codes):
     catalog_df = build_catalog_theaters(region_label, area_codes)
@@ -810,10 +867,10 @@ def train_model(df):
 # 상단 히어로 배너
 st.markdown("""
 <div class="hero-banner">
-    <div class="hero-badge">KOBIS BOX OFFICE × RIDGE REGRESSION</div>
+    <div class="hero-badge">KOBIS BOX OFFICE & MOVIE CATALOG × RIDGE REGRESSION</div>
     <div class="hero-title">🎬 주말·주중 영화 예매 실패 방지 & 극장별 혼잡도 예측</div>
     <div class="hero-sub">
-        권역별 관객 수요 예측 모델에 <b>특전·단독/미상영 지점·권역 차등 응원상영·시간대 성향</b>을 결합해 좌석 매진과 헛걸음 위험을 사전에 진단합니다.
+        권역별 박스오피스 예측 모델과 <b>KOBIS 최신 개봉·예정작 목록</b>에 <b>특전·단독/미상영 지점·권역 차등 응원상영·시간대 성향</b>을 결합해 좌석 매진과 헛걸음 위험을 사전에 진단합니다.
     </div>
 </div>
 """, unsafe_allow_html=True)
@@ -878,8 +935,9 @@ with st.sidebar:
     target_date = st.date_input("3. 관람 희망 날짜", value=default_sat, key="target_date_state")
     is_weekend_selected = target_date.weekday() in [5, 6]
 
-with st.spinner(f"[{selected_region}] KOBIS 공식 API 데이터를 수집하고 모델을 학습 중입니다..."):
+with st.spinner(f"[{selected_region}] KOBIS 박스오피스 및 최신 개봉·예정작 목록을 불러오는 중입니다..."):
     df, api_err = fetch_kobis_data(API_KEY, area_codes, days=21)
+    df_catalog_movies = fetch_kobis_movie_catalog(API_KEY)
 
 if df.empty:
     st.error("데이터를 불러오지 못했습니다. KOBIS API 키가 올바르게 입력되었는지 확인해주세요.")
@@ -888,7 +946,17 @@ if df.empty:
 else:
     model, r2, mae = train_model(df)
 
-    recent_movies = df.sort_values(by=["date", "audience_count"], ascending=[False, False])["movie_name"].unique()
+    boxoffice_movies = list(df.sort_values(by=["date", "audience_count"], ascending=[False, False])["movie_name"].unique())
+    catalog_open_map = {}
+    extra_catalog_movies = []
+    if not df_catalog_movies.empty:
+        for _, row in df_catalog_movies.iterrows():
+            m_name = str(row["movie_name"]).strip()
+            catalog_open_map[m_name] = parse_yyyymmdd(row.get("open_dt", ""))
+            if m_name not in boxoffice_movies:
+                extra_catalog_movies.append(m_name)
+
+    recent_movies = boxoffice_movies + extra_catalog_movies
     chain_options = ["전체 상영", "CGV 단독", "메가박스 단독", "롯데시네마 단독"]
 
     def sync_with_movie():
@@ -917,7 +985,7 @@ else:
     m_col1, m_col2, m_col3 = st.columns([1.4, 1.2, 1.0])
     with m_col1:
         selected_movie = st.selectbox(
-            "4. 관람할 영화를 선택하세요",
+            f"4. 관람할 영화 선택 (박스오피스·최신/예정작 {len(recent_movies)}편)",
             recent_movies,
             key="selected_movie_box",
             on_change=sync_with_movie
@@ -1050,20 +1118,21 @@ else:
     expected_scale = "일반 (권역 중앙값)"
     if movie_df.empty:
         expected_scale = st.radio(
-            "개봉 예정·직접 입력 영화 예상 규모",
+            "박스오피스 외 상영작·개봉 예정작 예상 규모",
             ["소규모·아트", "일반 (권역 중앙값)", "초대형 기대작"],
             index=1,
             horizontal=True
         )
 
     manual_dt = find_manual_open_date(selected_movie)
+    catalog_dt = catalog_open_map.get(selected_movie, "")
     if not movie_df.empty:
         latest_row = movie_df.iloc[0]
         feat_screen = latest_row["screen_count"]
         feat_show = latest_row["show_count"]
         data_source_note = "KOBIS 최근 박스오피스 이력 기반"
         kobis_dt = parse_yyyymmdd(latest_row.get("open_dt", ""))
-        open_dt_str = manual_dt or kobis_dt
+        open_dt_str = manual_dt or kobis_dt or catalog_dt
     else:
         med_screen = int(round(df["screen_count"].median()))
         med_show = int(round(df["show_count"].median()))
@@ -1074,8 +1143,9 @@ else:
         }.get(expected_scale, 1.0)
         feat_screen = max(1, int(round(med_screen * scale_mult)))
         feat_show = max(1, int(round(med_show * scale_mult)))
-        data_source_note = f"직접 입력·개봉 예정 영화 ({expected_scale} 기준 추정)"
-        open_dt_str = manual_dt
+        source_tag = "KOBIS 영화목록 등록작" if catalog_dt else "직접 입력·개봉 예정 영화"
+        data_source_note = f"{source_tag} ({expected_scale} 기준 추정)"
+        open_dt_str = manual_dt or catalog_dt
 
     auto_week = 1
     auto_week_msg = None
@@ -1331,7 +1401,7 @@ else:
     with st.expander("📊 모델 성능 평가, 공식 극장 목록 및 학습 데이터 요약"):
         st.write(f"- **예측 기준:** `{data_source_note}`")
         st.write(f"- **결정계수 ($R^2$):** `{r2:.3f}` / **평균절대오차 (MAE):** `{int(mae):,}명`")
-        st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관`")
-        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + 개봉일 주차·특전·단독/미상영 지점·권역별 응원상영·시간대 성향 가중치 보정")
+        st.write(f"- **등록 극장 수({selected_region}):** `{num_theaters}개관` / **자동 수집 영화 수:** `{len(recent_movies)}편`")
+        st.write("- **적용 파이프라인:** `StandardScaler` → `PolynomialFeatures(degree=2)` → `Ridge(alpha=1.0)` + KOBIS 영화목록(`searchMovieList`)·개봉일 주차·특전·단독/미상영 지점·권역별 응원상영·시간대 성향 가중치 보정")
         if not movie_df.empty:
             st.dataframe(movie_df[["date", "movie_name", "open_dt", "screen_count", "show_count", "audience_count"]].head(10), use_container_width=True)
