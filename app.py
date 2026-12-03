@@ -1,4 +1,5 @@
 import re
+import html
 import streamlit as st
 import requests
 import pandas as pd
@@ -12,6 +13,201 @@ from sklearn.metrics import r2_score, mean_absolute_error
 from sklearn.model_selection import train_test_split
 
 st.set_page_config(page_title="주말 영화 예매 실패 방지 예측기", page_icon="🎬", layout="wide")
+
+# 커스텀 스타일 주입
+st.markdown("""
+<style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+    html, body, [class*="css"] {
+        font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    }
+
+    .block-container {
+        padding-top: 1.6rem;
+        padding-bottom: 2.5rem;
+        max-width: 1220px;
+    }
+
+    /* 상단 히어로 배너 */
+    .hero-banner {
+        background: linear-gradient(135deg, #111827 0%, #1e293b 55%, #312e81 100%);
+        color: #f8fafc;
+        padding: 1.5rem 1.8rem;
+        border-radius: 16px;
+        margin-bottom: 1.2rem;
+        box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.22);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .hero-badge {
+        display: inline-block;
+        background: rgba(99, 102, 241, 0.25);
+        color: #c7d2fe;
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 0.24rem 0.68rem;
+        border-radius: 999px;
+        border: 1px solid rgba(165, 180, 252, 0.3);
+        margin-bottom: 0.55rem;
+    }
+    .hero-title {
+        font-size: 1.55rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 0 0 0.35rem 0;
+        color: #ffffff;
+    }
+    .hero-sub {
+        font-size: 0.92rem;
+        color: #cbd5e1;
+        margin: 0;
+        line-height: 1.5;
+    }
+
+    /* 섹션 카드 */
+    .section-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 1.15rem 1.3rem;
+        margin-bottom: 1rem;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+    .section-title {
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: #1e293b;
+        margin-bottom: 0.7rem;
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    /* 요약 KPI 카드 */
+    .kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 1.15rem 1.25rem;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        height: 100%;
+    }
+    .kpi-label {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #64748b;
+        margin-bottom: 0.35rem;
+    }
+    .kpi-value {
+        font-size: 1.75rem;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+    .kpi-sub {
+        font-size: 0.8rem;
+        color: #475569;
+        margin-top: 0.45rem;
+    }
+
+    /* 상태별 강조 카드 */
+    .risk-high {
+        border-top: 4px solid #ef4444;
+        background: linear-gradient(180deg, #fef2f2 0%, #ffffff 42%);
+    }
+    .risk-mid {
+        border-top: 4px solid #f59e0b;
+        background: linear-gradient(180deg, #fffbeb 0%, #ffffff 42%);
+    }
+    .risk-low {
+        border-top: 4px solid #10b981;
+        background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 42%);
+    }
+    .risk-none {
+        border-top: 4px solid #94a3b8;
+        background: linear-gradient(180deg, #f8fafc 0%, #ffffff 42%);
+    }
+
+    /* 배지 / 태그 */
+    .chip-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0.55rem;
+    }
+    .chip {
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.76rem;
+        font-weight: 600;
+        padding: 0.22rem 0.62rem;
+        border-radius: 999px;
+        background: #f1f5f9;
+        color: #334155;
+        border: 1px solid #e2e8f0;
+    }
+    .chip-red {
+        background: #fee2e2;
+        color: #b91c1c;
+        border-color: #fecaca;
+    }
+    .chip-blue {
+        background: #e0e7ff;
+        color: #3730a3;
+        border-color: #c7d2fe;
+    }
+    .chip-green {
+        background: #dcfce7;
+        color: #166534;
+        border-color: #bbf7d0;
+    }
+
+    /* 커스텀 프로그레스 바 */
+    .gauge-wrap {
+        background: #e2e8f0;
+        border-radius: 999px;
+        height: 12px;
+        width: 100%;
+        overflow: hidden;
+        margin: 0.6rem 0 0.85rem 0;
+    }
+    .gauge-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.35s ease;
+    }
+
+    /* 가이드 박스 */
+    .guide-box {
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+        margin-top: 0.6rem;
+        border-left: 4px solid #6366f1;
+        background: #f8fafc;
+        color: #1e293b;
+        font-size: 0.9rem;
+        line-height: 1.6;
+    }
+    .guide-box.danger {
+        border-left-color: #ef4444;
+        background: #fef2f2;
+    }
+    .guide-box.warn {
+        border-left-color: #f59e0b;
+        background: #fffbeb;
+    }
+    .guide-box.safe {
+        border-left-color: #10b981;
+        background: #ecfdf5;
+    }
+    .guide-title {
+        font-weight: 700;
+        font-size: 0.96rem;
+        margin-bottom: 0.35rem;
+    }
+</style>
+""", unsafe_allow_html=True)
 
 API_KEY = "560a557926752cca1b3021ec378174b4"
 
@@ -611,8 +807,16 @@ def train_model(df):
     model.fit(X, y)
     return model, r2, mae
 
-st.title("🎬 주말·주중 영화 예매 실패 방지 & 극장별 혼잡도 예측 서비스")
-st.markdown("KOBIS 공식 오픈 API와 `Ridge` 회귀 모델에 **특전·단독/미상영 지점·응원상영·시간대 옵션**을 결합하여 좌석 매진 및 특전 소진 위험도를 예측합니다.")
+# 상단 히어로 배너
+st.markdown("""
+<div class="hero-banner">
+    <div class="hero-badge">KOBIS BOX OFFICE × RIDGE REGRESSION</div>
+    <div class="hero-title">🎬 주말·주중 영화 예매 실패 방지 & 극장별 혼잡도 예측</div>
+    <div class="hero-sub">
+        권역별 관객 수요 예측 모델에 <b>특전·단독/미상영 지점·권역 차등 응원상영·시간대 성향</b>을 결합해 좌석 매진과 헛걸음 위험을 사전에 진단합니다.
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
 if "pending_brand_sync" in st.session_state:
     st.session_state["selected_brand_state"] = st.session_state.pop("pending_brand_sync")
@@ -621,7 +825,7 @@ if "selected_brand_state" not in st.session_state:
     st.session_state["selected_brand_state"] = "전체"
 
 with st.sidebar:
-    st.header("🔍 예매 조건 설정")
+    st.markdown("### 🔍 예매 조건 설정")
     selected_region = st.selectbox("1. 권역 선택", list(REGION_CODES.keys()), key="selected_region_state")
     area_codes = REGION_CODES[selected_region]
 
@@ -708,18 +912,22 @@ else:
         if init_chain in ["CGV", "메가박스", "롯데시네마"] and st.session_state.get("selected_brand_state") == "전체":
             st.session_state["selected_brand_state"] = init_chain
 
-    selected_movie = st.selectbox(
-        "4. 관람할 영화를 선택하세요",
-        recent_movies,
-        key="selected_movie_box",
-        on_change=sync_with_movie
-    )
-
-    manual_movie = st.text_input(
-        "목록에 없는 영화·개봉 예정작 제목 직접 입력 (선택)",
-        key="manual_movie_box",
-        on_change=sync_with_movie
-    )
+    # 영화 & 상영 조건 설정 영역
+    st.markdown('<div class="section-title">🎞️ 관람 작품 및 상영 조건</div>', unsafe_allow_html=True)
+    m_col1, m_col2, m_col3 = st.columns([1.4, 1.2, 1.0])
+    with m_col1:
+        selected_movie = st.selectbox(
+            "4. 관람할 영화를 선택하세요",
+            recent_movies,
+            key="selected_movie_box",
+            on_change=sync_with_movie
+        )
+    with m_col2:
+        manual_movie = st.text_input(
+            "목록에 없는 영화·개봉 예정작 직접 입력",
+            key="manual_movie_box",
+            on_change=sync_with_movie
+        )
     if manual_movie.strip():
         selected_movie = manual_movie.strip()
 
@@ -732,11 +940,12 @@ else:
             st.session_state["pending_brand_sync"] = detected_chain
             st.rerun()
 
-    selected_scope = st.selectbox(
-        "상영 형태 (독점작 선택 시 브랜드·상영 형태 자동 전환 · 수동 변경 가능)",
-        chain_options,
-        key="selected_scope_state"
-    )
+    with m_col3:
+        selected_scope = st.selectbox(
+            "상영 형태 (독점작 자동 전환)",
+            chain_options,
+            key="selected_scope_state"
+        )
 
     status_key = f"theater_status_{selected_theater}"
     pending_status_key = f"pending_status_{selected_theater}"
@@ -766,7 +975,7 @@ else:
         )
     with col_opt2:
         time_slot_pref = st.selectbox(
-            "관람 희망 시간대 성향 (※ 실제 상영 시각은 극장 시간표 확인)",
+            "관람 희망 시간대 성향",
             [
                 "오후·저녁 황금시간대",
                 "조조·오전 회차",
@@ -819,10 +1028,8 @@ else:
         st.warning(
             f"⚠️ **[{active_exclusive_brand} 단독 상영작 알림]** '{selected_movie}'은(는) **{active_exclusive_brand}** 단독 상영으로 설정되어 있어, "
             f"선택하신 **{selected_theater}**({effective_brand})에서는 상영하지 않거나 예매가 불가할 수 있습니다. "
-            f"**{active_exclusive_brand}** 지점으로 변경해 확인해 보세요. (권역 내 추천 지점: **{alt_text}**)"
+            f"(권역 내 추천 지점: **{alt_text}**)"
         )
-    elif is_chain_matched:
-        st.info(f"🎟️ **[{active_exclusive_brand} 단독 상영작]** 해당 체인 지점으로 관람 및 특전 수요가 집중될 수 있습니다.")
 
     if is_no_screening:
         st.error(
@@ -831,20 +1038,12 @@ else:
         )
     elif is_no_goods_branch:
         st.warning(
-            f"📦 **[특전 미지급 지점 알림]** '{selected_theater}'은(는) 상영하더라도 특전 배부 대상이 아니거나 물량이 없는 지점일 수 있습니다. "
-            f"특전 수령이 목적이라면 지점별 특전 지급 공지를 먼저 확인해 보세요."
+            f"📦 **[특전 미지급 지점 알림]** '{selected_theater}'은(는) 상영하더라도 특전 배부 대상이 아니거나 물량이 없는 지점일 수 있습니다."
         )
 
     capital_regions = {"서울특별시", "경기도", "인천광역시"}
     is_capital_region = selected_region in capital_regions
     cheering_weight = 10 if is_capital_region else 5
-
-    if is_cheering_session:
-        region_note = "수도권 거점 편성·수요 반영" if is_capital_region else "비수도권 회차 규모 반영"
-        st.info(
-            f"📣 **[응원상영·싱어롱 특별 회차 (+{cheering_weight}% · {region_note})]** "
-            f"응원상영 회차는 좌석 선점 속도가 빠를 수 있으므로 예매 알림 설정과 회차별 관람 규정 사전 확인을 권장합니다."
-        )
 
     movie_df = df[df["movie_name"] == selected_movie].sort_values(by="date", ascending=False)
 
@@ -900,7 +1099,7 @@ else:
 
     with st.sidebar:
         st.divider()
-        st.subheader("🎁 특전(굿즈) 옵션")
+        st.markdown("### 🎁 특전(굿즈) 옵션")
 
         if is_weekend_selected:
             schedule_options = [
@@ -990,83 +1189,144 @@ else:
             max(5, base_score + goods_bonus + exclusive_bonus + cheering_bonus + time_slot_delta)
         )
 
+    # 카드형 3단 대시보드 요약
     st.divider()
-    col1, col2, col3 = st.columns(3)
     day_label = "주말" if is_weekend_day else "주중"
-    col1.metric(f"권역 예상 {day_label} 관객 수", f"{pred_region_audience:,}명")
-    col2.metric("선택 극장 예상 방문 규모", "0명 (미상영)" if is_no_screening else f"{estimated_theater_audience:,}명")
 
-    delta_parts = []
+    if is_no_screening:
+        risk_class = "risk-none"
+        risk_badge_html = '<span class="chip">미상영 지점</span>'
+        risk_display = "미상영"
+        bar_color = "#94a3b8"
+    elif congestion_score >= 75:
+        risk_class = "risk-high"
+        risk_badge_html = '<span class="chip chip-red">🚨 매진·소진 위험 높음</span>'
+        risk_display = f"{congestion_score}%"
+        bar_color = "linear-gradient(90deg, #f97316, #ef4444)"
+    elif congestion_score >= 45:
+        risk_class = "risk-mid"
+        risk_badge_html = '<span class="chip" style="background:#fef3c7;color:#92400e;border-color:#fde68a;">⚠️ 보통 혼잡</span>'
+        risk_display = f"{congestion_score}%"
+        bar_color = "linear-gradient(90deg, #eab308, #f59e0b)"
+    else:
+        risk_class = "risk-low"
+        risk_badge_html = '<span class="chip chip-green">✨ 예매 여유</span>'
+        risk_display = f"{congestion_score}%"
+        bar_color = "linear-gradient(90deg, #34d399, #10b981)"
+
+    chips = []
+    if is_no_screening:
+        chips.append('<span class="chip">해당 지점 편성 없음</span>')
+    elif is_no_goods_branch:
+        chips.append('<span class="chip">특전 미지급 지점</span>')
     if goods_matched:
-        delta_parts.append(f"{goods_type} +{goods_bonus}%")
+        chips.append(f'<span class="chip chip-red">🎁 {html.escape(goods_type)} +{goods_bonus}%</span>')
     if exclusive_bonus > 0:
-        delta_parts.append(f"단독상영 +{exclusive_bonus}%")
+        chips.append(f'<span class="chip chip-blue">🎟️ {html.escape(str(active_exclusive_brand))} 단독 +{exclusive_bonus}%</span>')
     if cheering_bonus > 0:
-        delta_parts.append(f"응원상영 +{cheering_bonus}%")
+        region_tag = "수도권" if is_capital_region else "비수도권"
+        chips.append(f'<span class="chip chip-red">📣 응원상영({region_tag}) +{cheering_bonus}%</span>')
     if not is_no_screening and time_slot_delta != 0:
         sign = "+" if time_slot_delta > 0 else ""
-        delta_parts.append(f"{time_slot_pref.split(' ')[0]} {sign}{time_slot_delta}%")
+        slot_short = time_slot_pref.split(" ")[0]
+        chip_cls = "chip-red" if time_slot_delta > 0 else "chip-green"
+        chips.append(f'<span class="chip {chip_cls}">🕒 {html.escape(slot_short)} {sign}{time_slot_delta}%</span>')
+    if not chips:
+        chips.append('<span class="chip">기본 수요 기준</span>')
+
+    chips_html = "".join(chips)
+    theater_aud_display = "0명" if is_no_screening else f"{estimated_theater_audience:,}명"
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">📊 {html.escape(selected_region)} 예상 {day_label} 관객</div>
+            <div class="kpi-value">{pred_region_audience:,}명</div>
+            <div class="kpi-sub">스크린 {feat_screen}개 · 상영 {feat_show}회 기준</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with c2:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">🏢 {html.escape(selected_theater)} 예상 방문</div>
+            <div class="kpi-value">{theater_aud_display}</div>
+            <div class="kpi-sub">권역 {num_theaters}개관 중 지점 가중치 ×{theater_weight:.2f}</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with c3:
+        st.markdown(f"""
+        <div class="kpi-card {risk_class}">
+            <div class="kpi-label">🔥 선택 극장 매진 위험도</div>
+            <div class="kpi-value">{risk_display} {risk_badge_html}</div>
+            <div class="chip-row">{chips_html}</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    # 분석 및 가이드 섹션
+    st.markdown(f"""
+    <div class="section-card" style="margin-top: 1rem;">
+        <div class="section-title">📍 [{html.escape(selected_theater)}] 예매 분석 및 실패 방지 가이드</div>
+        <div class="gauge-wrap">
+            <div class="gauge-fill" style="width: {0 if is_no_screening else congestion_score}%; background: {bar_color};"></div>
+        </div>
+        <div style="font-size: 0.82rem; color: #64748b;">
+            🕒 선택한 시간대 성향: <b>{html.escape(time_slot_pref)}</b> · 정확한 회차 시각과 잔여 좌석은 각 극장 앱 시간표에서 확인해 주세요.
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
     if is_no_screening:
-        delta_text = "해당 지점 미상영"
-    elif is_no_goods_branch:
-        delta_text = "특전 미지급 지점"
+        st.markdown(f"""
+        <div class="guide-box danger">
+            <div class="guide-title">🚫 상영 편성 없음 (미상영 지점)</div>
+            선택하신 <b>{html.escape(selected_theater)}</b>에서는 '{html.escape(selected_movie)}' 상영 회차가 없거나 편성되지 않았을 수 있습니다.<br>
+            👉 <b>권역 내 대안 지점 추천:</b> {html.escape(alt_text)}
+        </div>
+        """, unsafe_allow_html=True)
     else:
-        delta_text = " · ".join(delta_parts) if delta_parts else "특전 미적용"
-
-    col3.metric(
-        "선택 극장 매진 위험도",
-        "-" if is_no_screening else f"{congestion_score}%",
-        delta=delta_text,
-        delta_color="inverse" if (goods_matched or exclusive_bonus > 0 or cheering_bonus > 0 or time_slot_delta > 0) else "off"
-    )
-
-    st.subheader(f"📍 [{selected_theater}] 예매 분석 및 실패 방지 가이드")
-    st.progress(0.0 if is_no_screening else congestion_score / 100)
-    st.caption(f"🕒 선택한 시간대 성향: **{time_slot_pref}** (KOBIS API는 회차별 시작 시각을 제공하지 않으므로 정확한 상영 시각은 극장 시간표에서 확인해 주세요.)")
-
-    if is_no_screening:
-        st.error(
-            f"🚫 **[상영 안 함]** '{selected_theater}'에서는 '{selected_movie}' 상영 회차가 없거나 편성되지 않았을 수 있습니다. "
-            f"권역 내 대안 지점(**{alt_text}**)을 확인해 보세요."
-        )
-    else:
+        notes = []
         if is_chain_mismatch:
-            st.caption(f"※ {active_exclusive_brand} 단독 상영 기준으로 안내되고 있으므로, 권역 내 **{alt_text}** 등 해당 체인 지점의 시간표를 먼저 확인해 주세요.")
-
+            notes.append(f"• <b>단독 상영 안내:</b> {html.escape(str(active_exclusive_brand))} 단독 상영작이므로 <b>{html.escape(alt_text)}</b> 등 해당 체인 지점을 우선 확인해 주세요.")
         if is_no_goods_branch:
-            st.info("📦 **특전 미지급 지점 선택됨:** 특전 수령 집중 보정은 적용되지 않았습니다. 굿즈 수령이 목적이라면 특전 지급 지점을 확인해 주세요.")
+            notes.append("• <b>특전 미지급 지점:</b> 특전 수령 집중 보정이 제외되었습니다. 굿즈 수령이 목적이라면 지급 지점을 확인해 주세요.")
         elif goods_matched:
             if is_pre_release:
-                st.info(
-                    f"🎁 **[{goods_schedule} · {goods_type}] 참고 적용:** "
-                    f"선택 날짜가 개봉일 이전이므로, 사전 이벤트/프로모션 적용 시 매진 위험도가 **+{goods_bonus}%** 상승할 수 있습니다."
-                )
+                notes.append(f"• <b>{html.escape(goods_schedule)} · {html.escape(goods_type)}:</b> 개봉일 이전 사전 이벤트 적용 시 위험도가 <b>+{goods_bonus}%</b> 상승할 수 있습니다.")
             else:
-                st.info(
-                    f"🎁 **[{goods_schedule} · {goods_type}] 적용:** "
-                    f"특전 수령 목적 관객이 집중되어 일반 회차보다 매진 위험도가 **+{goods_bonus}%** 상승합니다."
-                )
-
+                notes.append(f"• <b>{html.escape(goods_schedule)} · {html.escape(goods_type)}:</b> 특전 수령 목적 관객 집중으로 일반 회차보다 위험도가 <b>+{goods_bonus}%</b> 상승합니다.")
         if is_cheering_session:
-            st.info(
-                f"📣 **[응원상영·싱어롱 보정 +{cheering_bonus}% 적용 ({selected_region})]:** "
-                f"응원상영 회차는 오픈 직후 좌석이 빠르게 차므로 예매 알림 설정과 회차별 관람 규정(응원봉·발성 가능 여부) 사전 확인을 권장합니다."
-            )
+            notes.append(f"• <b>응원상영·싱어롱 (+{cheering_bonus}% · {html.escape(selected_region)}):</b> 오픈 직후 좌석 선점이 빠르므로 예매 알림과 응원봉·발성 규정을 미리 확인하세요.")
 
         if congestion_score >= 75:
-            st.error(f"🚨 **[매진·특전 소진 위험 높음]** '{selected_theater}'에서 '{selected_movie}' 예매 실패 가능성이 높습니다.")
-            st.info(
-                f"💡 **예매 실패 방지 대안 추천**\n"
-                f"- **시간대 전략:** 특전 수령이나 응원상영이 목적이라면 해당 요일 **조조·오전 회차** 또는 추가 개설 회차를 노려보세요.\n"
-                f"- **요일 분산:** 특전이 필요 없다면 **특전 지급 기간을 피한 일반 회차**로 이동하면 훨씬 여유롭습니다.\n"
-                f"- **극장 분산:** **{alt_text}** 등 권역 내 다른 지점의 회차와 특전 잔여 현황도 함께 비교해 보세요."
-            )
+            box_cls = "danger"
+            g_title = f"🚨 매진·특전 소진 위험 높음 ({congestion_score}%)"
+            tips = [
+                f"• <b>시간대 분산:</b> 특전·응원상영이 목적이라면 해당 요일 <b>조조·오전 회차</b>나 추가 개설 회차를 노려보세요.",
+                f"• <b>요일 분산:</b> 특전이 필요 없다면 지급 기간을 피한 일반 회차로 이동하면 훨씬 여유롭습니다.",
+                f"• <b>극장 분산:</b> <b>{html.escape(alt_text)}</b> 등 권역 내 다른 지점의 잔여석·특전 현황도 함께 비교해 보세요."
+            ]
         elif congestion_score >= 45:
-            st.warning("⚠️ **[보통 혼잡]** 예매는 가능하나 인기 시간대와 선착순 특전 수량은 조기 마감될 수 있습니다.")
-            st.info("💡 **추천 팁:** 상영 1~2일 전 사전 예매 및 극장 앱 내 특전 잔여 수량 확인을 권장합니다.")
+            box_cls = "warn"
+            g_title = f"⚠️ 보통 혼잡 ({congestion_score}%) — 인기 회차 조기 마감 주의"
+            tips = [
+                f"• <b>사전 예매 권장:</b> 상영 1~2일 전 미리 좌석을 확보하고 극장 앱에서 특전 잔여 수량을 확인하세요.",
+                f"• <b>대안 지점 비교:</b> <b>{html.escape(alt_text)}</b> 회차와 함께 비교하면 원하는 좌석 확보 확률이 높아집니다."
+            ]
         else:
-            st.success(f"✨ **[여유로움]** '{selected_theater}'에서는 비교적 여유롭게 좌석과 특전을 확보할 수 있습니다.")
+            box_cls = "safe"
+            g_title = f"✨ 예매 여유 ({congestion_score}%) — 안정적인 좌석·특전 확보 가능"
+            tips = [
+                f"• <b>쾌적한 관람 가능:</b> '{html.escape(selected_theater)}'에서는 비교적 여유롭게 원하는 좌석과 특전을 확보할 수 있습니다."
+            ]
+
+        all_lines = "<br>".join(notes + tips)
+        st.markdown(f"""
+        <div class="guide-box {box_cls}">
+            <div class="guide-title">{g_title}</div>
+            {all_lines}
+        </div>
+        """, unsafe_allow_html=True)
 
     with st.expander("📊 모델 성능 평가, 공식 극장 목록 및 학습 데이터 요약"):
         st.write(f"- **예측 기준:** `{data_source_note}`")
